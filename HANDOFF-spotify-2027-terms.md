@@ -10,6 +10,8 @@ Run blendroom **locally in Docker on the home network** and test it against on-n
 
 Personal tier is enough for this: the owner plus up to 5 testers, each added in the Developer Dashboard under User Management.
 
+The tiers page says only the owner needs Premium ("The app owner needs Spotify Premium"). That fits blendroom, because playback runs on the owner's account and guests only sign in so the app can read their top items. Spotify's Feb 6, 2026 post was vaguer: "Development Mode use will require a Spotify Premium account." If a free-account tester is turned away at sign-in, that wording is the likely reason.
+
 ## TL;DR
 
 - Spotify replaced Development Mode / Extended Quota with **Personal / Business / Partner** tiers. The new Developer Terms and Developer Policy bind existing apps from **Jan 7, 2027**.
@@ -68,6 +70,48 @@ Neither changelog says anything about artist `genres` or audio features. Treat b
 - The Policy also requires a privacy policy and an easy-to-find way for users to disconnect.
 
 Consent plus in-session-only processing covers V.4 and V.7. It does **not** settle III.13 or IV.3.1.a, because neither depends on consent. Whether taste blending passes is up to Spotify's Business review.
+
+## Algorithm rework (proposed)
+
+The blending logic has to change, not just the API calls behind it. Below is a starting design. Tune the weights during home testing.
+
+### What it does today
+
+1. For each participant, fetch the top 20 tracks and top 20 artists (`medium_term`). Cache them per user for 1 hour (`taste-analysis.service.ts`).
+2. Build the session profile: common artists, plus common genres that appear in at least 50% of profiles.
+3. Get candidates: pick artists and call **Artist Top Tracks**, about 8 tracks each (`queue-generation.service.ts` `getCandidateTracks()`).
+4. Score each candidate (`lib/algorithm/scoring.ts`):
+   - participant match: 50%, with a +0.3 partial match for genre overlap
+   - genre match: 30%
+   - liked-artist boost: 20%
+   - diversity penalty: -30% per repeated artist
+5. Dedupe against the queue and `playedTracks`, and keep the first 3 positions stable.
+
+### What breaks
+
+- **Step 3:** the endpoint has been removed, so the candidate pool is empty.
+- **Genres** feed 30% of the score plus the partial matches. Neither changelog promises the artist `genres` field, so treat it as optional.
+- **The 1-hour cache** is per user and outlives the session. That conflicts with Terms V.7 (keep data only as long as needed) and the consent and deletion rules.
+
+### Proposed design
+
+- **Candidate pool:** the union of:
+  - each consenting participant's own top tracks from `GET /me/top/tracks` (still available; use `limit=50` with `short_term` and `medium_term`)
+  - tracks guests add in the UI through search (`limit` of 10 or less)
+  - tracks liked during the session
+
+  This needs no catalog expansion, and it's two calls per participant at join. Expanding later through `search?q=artist:"Name"` costs more calls at 10 results each.
+- **Scoring:**
+  - **Overlap, about 50%:** the share of participants whose top tracks contain the track, or whose top artists contain one of its artists.
+  - **Fairness, about 20%:** boost tracks that came from participants who are under-represented in the recent queue, so one person's taste doesn't take over the room.
+  - **Likes, about 20%:** boost the artists of liked tracks.
+  - **Genre, about 10%:** only when `genres` is present. Otherwise give its weight to overlap.
+  - Keep the diversity penalty, the dedupe and the stable top 3.
+- **Data:**
+  - Fetch top items only after the participant consents at join.
+  - Keep them on the session object, not in a cross-session cache.
+  - Drop them when the participant leaves or the session ends, and set a TTL on session keys in Redis.
+- **Tests:** update `scoring` and `queue-generation` tests for the new candidate source and for missing `genres`.
 
 ## Where the code is affected
 
