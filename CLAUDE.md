@@ -8,7 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run dev              # Start custom HTTPS server with Socket.IO (REQUIRED for WebSocket)
 npm run build            # Production build
+npm start                # Run the custom server against the production build
 npm run lint             # Run ESLint
+docker compose up -d --build   # App + Redis on the LAN (see README "Run It on Your Home Network")
 ```
 
 ### Testing
@@ -27,36 +29,34 @@ npm run test:watch       # Run tests in watch mode
 **Spotify Collab** is a collaborative music session app where multiple users' musical tastes algorithmically influence a shared playlist in real-time.
 
 ### Tech Stack
-- **Next.js 15.1.6** (App Router) with React 19
+- **Next.js 15** (App Router) with React 19
 - **NextAuth.js v4** with Spotify OAuth
 - **Socket.IO** for real-time WebSocket communication
 - **Redis** pub/sub for cross-context event broadcasting
 - **Zustand** for client state management
-- **Vitest** with React Testing Library (258+ tests)
+- **Vitest** with React Testing Library
 
 ### Core Services (`src/lib/services/`)
 
 **SpotifyService** (`spotify.service.ts`):
 - Wrapper around spotify-web-api-node
 - Handles rate limiting via spotifyRateLimiter
-- Methods: getUserTopTracks, getUserTopArtists, searchTracksByArtist, etc.
-- Note: getRecommendations removed (deprecated Spotify API)
+- Methods: getUserTopTracks, getUserTopArtists, searchTracks (capped at `SPOTIFY_SEARCH_MAX_LIMIT`), getTrack, playback methods
+- Spotify's Jan 2027 developer terms removed recommendations, audio features and artist top tracks; don't reintroduce them
 
 **TasteAnalysisService** (`taste-analysis.service.ts`):
-- Analyzes user listening preferences
-- Generates session profile (common artists, genres)
-- Results cached for 1 hour
+- `analyzeUserTaste(userId)` reads one participant's top tracks (short and medium term) and top artists with their own token
+- Only called for participants who consented at join or create (`sharesTaste`); no cache
+- Pure helpers build the session profile (common artists, genres)
 
 **QueueGenerationService** (`queue-generation.service.ts`):
-- Implements collaborative filtering algorithm
-- Scores tracks based on participant match (50%), genre match (30%), liked tracks (20%)
-- Applies diversity penalties to prevent artist repetition
-- Preserves next 3 tracks during regeneration (stable queue)
+- `regenerateQueue(session)` is synchronous and makes no Spotify calls; it scores the candidate pool (see the algorithm section)
+- Keeps the stable top tracks and every track a person added, fills the rest
 
 **SessionService** (`session.service.ts`):
 - CRUD operations for sessions
-- Participant and DJ management
-- Integrates with SessionStore abstraction
+- Participant and DJ management, taste consent at join
+- `leaveSession` deletes the participant's taste profile, suggestions, votes and, if they own playback, the playback credentials
 
 ### WebSocket Architecture
 
@@ -86,27 +86,27 @@ npm run test:watch       # Run tests in watch mode
 
 ### Queue Generation Algorithm (`lib/algorithm/scoring.ts`)
 
-**Process**:
-1. Fetch each user's top 20 tracks/artists (TasteAnalysisService)
-2. Calculate session profile (common artists, genres)
-3. Get candidate tracks from artist top tracks (fetches ~8 tracks per selected artist)
-4. Score each track:
-   - **Participant match (50%)**: How many users share this artist/genre
-   - **Genre match (30%)**: Overlap with common genres
-   - **Liked tracks influence (20%)**: Boost artists from liked tracks
-   - **Diversity penalty**: -30% per artist match with recent tracks
-5. Deduplicate against queue and playedTracks
-6. Merge with stable tracks (first 3 positions unchanged)
+**Candidate pool** (`lib/algorithm/candidates.ts`), present participants only:
+1. Top tracks of participants who share their taste (stored on the session profile)
+2. Tracks guests suggested through search (`session.suggestedTracks`)
+3. Tracks liked in the session (`session.likedTracks`)
+
+Each candidate carries `sourceUserIds`, the people whose taste or picks put it there.
+
+**Scoring** (`SCORE_WEIGHTS` in `scoring.ts`):
+- **Overlap**: how many participants' tastes contain the track (artist-only matches get partial credit)
+- **Fairness**: favors tracks from people who have less than an equal share of the queue being built
+- **Likes**: session likes for the track or its artists
+- **Genre**: only when Spotify returned genres; otherwise its weight moves to overlap
+- **Diversity penalty** per artist shared with the last few queued tracks
+- Played and already-queued tracks are excluded; the stable top of the queue is kept
 
 **Background Regeneration** (`lib/queue-background-regen.ts`):
-- Triggered on participant join/leave
-- Debounced 5 seconds to batch changes
-- Locked to prevent concurrent regeneration
-- 30 second timeout to prevent hanging
+- Triggered on participant join/leave, suggestions and likes
+- Debounced to batch changes, locked against concurrent runs
 
 **Auto-repopulate** (`lib/queue-auto-repopulate.ts`):
-- Triggers when queue < 5 tracks
-- Generates tracks to reach MIN_QUEUE_SIZE (10)
+- Refills the queue when it drops below `MIN_QUEUE_SIZE`
 
 ### Session Storage Abstraction (`lib/session/`)
 
@@ -120,39 +120,25 @@ npm run test:watch       # Run tests in watch mode
 
 **Configuration**: Set `SESSION_STORE=redis` in `.env` to use Redis
 
+**Expiry**: both stores expire a session `SESSION_TTL_SECONDS` after its last write. Taste data and playback credentials live only on the session, so they go with it.
+
 ### Authentication Flow (`auth.ts`)
 
 - Spotify OAuth via NextAuth.js with JWT strategy
-- Required scopes: user-read-email, user-read-private, user-top-read, user-read-playback-state, user-modify-playback-state, streaming
-- Automatic token refresh when access token expires
+- Scopes: user-top-read, user-read-playback-state, user-modify-playback-state, user-read-currently-playing (no email, no streaming)
+- Automatic token refresh when access token expires (`lib/spotify/token.ts`)
 - Protected routes enforced via `middleware.ts` (all routes except `/`, `/login`, `/api/auth/*`)
 
 ### Session Data Structure (`types/session.ts`)
 
-```typescript
-{
-  id: string;              // nanoid
-  code: string;            // Unique 6-character join code
-  hostId: string;          // Creator's user ID
-  participants: Participant[];  // All users in session
-  djs: string[];          // User IDs with DJ privileges
-  settings: {
-    voteToSkip: boolean;
-    skipThreshold: number;  // e.g., 0.5 = 50% of participants
-  };
-  queue: QueueItem[];
-  playedTracks: string[];  // Prevents duplicates across session lifetime
-  votes: {
-    skip: Map<trackId, Set<userId>>;
-    like: Map<trackId, Set<userId>>;
-  };
-  profile: {
-    commonArtists: string[];
-    commonGenres: string[];
-    tasteProfiles: Map<userId, TasteProfile>;
-  };
-}
-```
+Read the type for the full shape. Fields with rules attached:
+- `profile`: participants' taste data; never sent to browsers (`toClientSession` strips it)
+- `playbackOwner`: Spotify tokens of the DJ who connected the device; never sent to browsers
+- `nowPlaying`: the track the session last started, used to make track-change reports idempotent
+- `suggestedTracks`, `likedTracks`: feed the candidate pool
+- `playedTracks`: prevents repeats for the session's lifetime
+
+`GET /api/session/[id]` returns `ClientSession`; any new server-only field must be stripped in `lib/session/client-session.ts`.
 
 ### API Route Pattern
 
@@ -166,18 +152,14 @@ Standard structure for all API routes:
 
 ### Playback Control (`app/api/playback/`)
 
-**Device API Mode**:
-- Control user's active Spotify device (computer, phone, speaker)
-- Device selection on session init (`/api/playback/init`)
-- Host/DJs control playback (`play`, `pause`, `skip`)
-- Natural track progression via `/api/playback/track-change`
+**One playback account per session**: the DJ who picks a device in `/api/playback/init` becomes `session.playbackOwner`. Every playback call (state, play, pause, skip, play-from-queue, vote skip, track-change) uses that account via `getPlaybackAccessToken` (`lib/playback/owner.ts`), never the caller's token. Routes return 409 until a device is connected.
 
 **Flow**:
-1. User selects device → stored in session
-2. Playback initiated with first queue track
-3. Client polls `/api/playback/state` every 10 seconds
-4. On track end → `/api/playback/track-change` → auto-play next track
-5. Auto-repopulate when queue < 5 tracks
+1. A DJ selects a device; their tokens are stored on the session
+2. Play, skip and vote skip replace Spotify's play list with the session queue (`playQueueFrom` in `lib/utils/playback.ts`), so regenerations can't drift from what plays
+3. Every client polls `/api/playback/state?sessionId=`; reads are cached per session (`lib/playback/state.ts`)
+4. Clients report track changes to `/api/playback/track-change`; under a per-session lock the first report advances the queue, duplicates are ignored, and a track that is neither playing nor next puts the session queue back on the device
+5. Play after pause resumes the paused track
 
 ### Voting System (`app/api/vote/`)
 
@@ -191,11 +173,14 @@ Standard structure for all API routes:
 - Each user votes once per track
 - Auto-skip when threshold reached
 - Votes cleared on track change
+- Votes for a track other than `session.nowPlaying` are rejected (409)
+- Reaching the threshold skips on the session device, not the voter's
 - Votes invalidated if user leaves
 
 **Like System**:
 - Toggle like/unlike current track
-- Influences future queue generation (boosts similar artists)
+- A liked track joins `session.likedTracks` (candidate pool) and boosts its artists in scoring
+- Unliking, or every liker leaving, removes it again
 - Stored in `session.votes.like`
 
 **Frontend Implementation** (Complete):
@@ -267,6 +252,8 @@ const result = await spotifyRateLimiter.execute(() =>
 2. Spotify Developer App with redirect URI: `https://dev.local:3000/api/auth/callback/spotify`
 3. `.env` file with SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, NEXTAUTH_SECRET
 
+**LAN / Docker**: `server.ts` binds `HOST` (default `0.0.0.0`) and reads `APP_HOSTNAME`, `PORT`, `TLS_CERT_PATH` and `TLS_KEY_PATH`. It refuses to start without `NEXTAUTH_URL`, `NEXTAUTH_SECRET` and the Spotify credentials. Guests' phones must trust the certificate for the hostname in `NEXTAUTH_URL`.
+
 **HTTPS requirement**: Spotify enforces HTTPS with custom domain (2025+ security policy)
 
 ## Important Files
@@ -301,6 +288,8 @@ const result = await spotifyRateLimiter.execute(() =>
 - Rate limiting: spotifyRateLimiter handles 429s automatically
 - Token expiry: NextAuth auto-refreshes
 - Missing scopes: Check SPOTIFY_SCOPES in auth.ts
+- 409 "No playback device is connected": a DJ has to connect a device first, or the playback owner left
+- 404 "The playback device is offline": open Spotify on the device and connect it again
 
 ### Type errors
 - Never use `any` - ESLint will catch

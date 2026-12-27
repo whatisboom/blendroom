@@ -6,7 +6,9 @@ A collaborative Spotify session app where multiple users' musical tastes algorit
 
 - OAuth authentication with Spotify
 - Create and join collaborative music sessions
-- Smart algorithm blends music based on audio features
+- Blends the queue from the top tracks of guests who opt in, plus tracks guests suggest and like
+- Taste data stays on the server and is deleted when a guest leaves or the session ends
+- Playback, "now playing" and skip votes all run on the device the DJ connects (TV, stereo, speaker)
 - Real-time updates via WebSockets
 - Vote to skip tracks
 - Like tracks to influence future selections
@@ -14,7 +16,7 @@ A collaborative Spotify session app where multiple users' musical tastes algorit
 
 ## Tech Stack
 
-- **Framework**: Next.js 15.1.6 with App Router
+- **Framework**: Next.js 15 with App Router
 - **UI Library**: React 19
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
@@ -183,7 +185,7 @@ The app is fully functional and ready for deployment and real-world testing with
 - Web Playback SDK integration (in-browser playback)
 - Display who added each manual track in queue
 - Session analytics and history
-- Advanced algorithm tuning (genre balancing, energy pacing)
+- Advanced algorithm tuning (genre balancing)
 - Session customization (mood, explicit filter, era preferences)
 
 ## Troubleshooting
