@@ -8,7 +8,7 @@ import { createErrorResponse } from "@/lib/utils/api-error-handler";
 
 /**
  * POST /api/account/disconnect
- * Leaves every session the caller is in, deleting their data there; the client signs out after.
+ * Leaves every session the caller is in, deleting their data there.
  */
 export async function POST() {
   try {

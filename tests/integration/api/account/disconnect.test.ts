@@ -112,6 +112,7 @@ describe('POST /api/account/disconnect', () => {
   it('tries every session and returns 500 when one leave fails', async () => {
     const broken = await saveSessionWith([OTHER, ME]);
     const kept = await saveSessionWith([OTHER, ME]);
+    vi.spyOn(getStore(), 'getByUserId').mockResolvedValue([broken, kept]);
     const original = SessionService.prototype.leaveSession;
     vi.spyOn(SessionService.prototype, 'leaveSession').mockImplementation(async function (
       this: SessionService,
