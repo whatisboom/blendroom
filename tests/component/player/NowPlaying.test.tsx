@@ -53,8 +53,8 @@ describe('NowPlaying', () => {
     it('renders artist names', () => {
       const track = createMockSpotifyTrack({
         artists: [
-          { id: '1', name: 'Artist One', external_urls: { spotify: '' } },
-          { id: '2', name: 'Artist Two', external_urls: { spotify: '' } },
+          { id: '1', name: 'Artist One', external_urls: { spotify: '' }, uri: '' },
+          { id: '2', name: 'Artist Two', external_urls: { spotify: '' }, uri: '' },
         ],
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -64,7 +64,7 @@ describe('NowPlaying', () => {
     it('renders single artist name', () => {
       const track = createMockSpotifyTrack({
         artists: [
-          { id: '1', name: 'Solo Artist', external_urls: { spotify: '' } },
+          { id: '1', name: 'Solo Artist', external_urls: { spotify: '' }, uri: '' },
         ],
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -77,7 +77,7 @@ describe('NowPlaying', () => {
           id: 'album-1',
           name: 'Test Album',
           images: [],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -105,7 +105,7 @@ describe('NowPlaying', () => {
           id: 'album-1',
           name: 'Test Album',
           images: [{ url: 'https://example.com/album.jpg', height: 640, width: 640 }],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -121,7 +121,7 @@ describe('NowPlaying', () => {
           id: 'album-1',
           name: 'Test Album',
           images: [],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       const { container } = renderWithProviders(<NowPlaying track={track} />);
@@ -141,7 +141,7 @@ describe('NowPlaying', () => {
             { url: 'https://example.com/large.jpg', height: 640, width: 640 },
             { url: 'https://example.com/small.jpg', height: 64, width: 64 },
           ],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -198,9 +198,9 @@ describe('NowPlaying', () => {
     it('joins multiple artists with commas', () => {
       const track = createMockSpotifyTrack({
         artists: [
-          { id: '1', name: 'Artist 1', external_urls: { spotify: '' } },
-          { id: '2', name: 'Artist 2', external_urls: { spotify: '' } },
-          { id: '3', name: 'Artist 3', external_urls: { spotify: '' } },
+          { id: '1', name: 'Artist 1', external_urls: { spotify: '' }, uri: '' },
+          { id: '2', name: 'Artist 2', external_urls: { spotify: '' }, uri: '' },
+          { id: '3', name: 'Artist 3', external_urls: { spotify: '' }, uri: '' },
         ],
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -234,7 +234,7 @@ describe('NowPlaying', () => {
           id: 'album-1',
           name: 'My Album',
           images: [{ url: 'https://example.com/art.jpg', height: 640, width: 640 }],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -263,8 +263,8 @@ describe('NowPlaying', () => {
     it('handles track with very long artist names', () => {
       const track = createMockSpotifyTrack({
         artists: [
-          { id: '1', name: 'A'.repeat(100), external_urls: { spotify: '' } },
-          { id: '2', name: 'B'.repeat(100), external_urls: { spotify: '' } },
+          { id: '1', name: 'A'.repeat(100), external_urls: { spotify: '' }, uri: '' },
+          { id: '2', name: 'B'.repeat(100), external_urls: { spotify: '' }, uri: '' },
         ],
       });
       renderWithProviders(<NowPlaying track={track} />);
@@ -284,7 +284,7 @@ describe('NowPlaying', () => {
 
     it('handles missing external URLs gracefully', () => {
       const track = createMockSpotifyTrack({
-        external_urls: { spotify: '' },
+        external_urls: { spotify: '' }, uri: '',
       });
       const { container } = renderWithProviders(<NowPlaying track={track} />);
 
@@ -302,12 +302,12 @@ describe('NowPlaying', () => {
     it('renders all sections when track is present', () => {
       const track = createMockSpotifyTrack({
         name: 'Test Track',
-        artists: [{ id: '1', name: 'Test Artist', external_urls: { spotify: '' } }],
+        artists: [{ id: '1', name: 'Test Artist', external_urls: { spotify: '' }, uri: '' }],
         album: {
           id: 'album-1',
           name: 'Test Album',
           images: [{ url: 'https://example.com/art.jpg', height: 640, width: 640 }],
-          external_urls: { spotify: '' },
+          external_urls: { spotify: '' }, uri: '',
         },
       });
       renderWithProviders(<NowPlaying track={track} />);

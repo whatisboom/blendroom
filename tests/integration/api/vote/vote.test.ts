@@ -154,7 +154,7 @@ describe('POST /api/vote/like', () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       participants: [
-        { userId: 'other-user', name: 'Other User', isHost: true, isDJ: true, joinedAt: Date.now() },
+        { userId: 'other-user', name: 'Other User', isHost: true, isDJ: true, joinedAt: Date.now(), sharesTaste: false },
       ],
     });
 
@@ -178,7 +178,7 @@ describe('POST /api/vote/like', () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now() },
+        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
       ],
       votes: {
         like: [],
@@ -249,7 +249,7 @@ describe('POST /api/vote/like', () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now() },
+        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
       ],
       votes: {
         like: [
@@ -287,9 +287,9 @@ describe('POST /api/vote/like', () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now() },
-        { userId: 'user-2', name: 'User 2', isHost: false, isDJ: false, joinedAt: Date.now() },
-        { userId: 'user-3', name: 'User 3', isHost: false, isDJ: false, joinedAt: Date.now() },
+        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
+        { userId: 'user-2', name: 'User 2', isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
+        { userId: 'user-3', name: 'User 3', isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
       ],
       votes: {
         like: [
@@ -328,7 +328,7 @@ describe('POST /api/vote/like', () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now() },
+        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now(), sharesTaste: false },
       ],
       votes: {
         like: [

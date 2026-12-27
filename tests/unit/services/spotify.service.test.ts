@@ -4,23 +4,44 @@ import { createSpotifyClient, spotifyRateLimiter } from '@/lib/utils/spotify-cli
 import { createMockSpotifyTrack } from '../../factories/spotify.factory';
 import type { SpotifyArtist, SpotifyDevice } from '@/types';
 
-// Mock the spotify client
+const clientRef = vi.hoisted(() => {
+  const ref: { current: unknown } = { current: undefined };
+  return ref;
+});
+
 vi.mock('@/lib/utils/spotify-client', () => ({
-  createSpotifyClient: vi.fn(),
+  createSpotifyClient: vi.fn(() => clientRef.current),
   spotifyRateLimiter: {
     execute: vi.fn((fn) => fn()),
   },
 }));
 
+function createMockClient() {
+  return {
+    getMyTopTracks: vi.fn(),
+    getMyTopArtists: vi.fn(),
+    searchTracks: vi.fn(),
+    getTrack: vi.fn(),
+    getMyDevices: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    skipToNext: vi.fn(),
+    getMyCurrentPlaybackState: vi.fn(),
+    transferMyPlayback: vi.fn(),
+    addToQueue: vi.fn(),
+  };
+}
+
 describe('SpotifyService', () => {
   let service: SpotifyService;
-  let mockClient: Record<string, unknown>;
+  let mockClient: ReturnType<typeof createMockClient>;
   const TEST_ACCESS_TOKEN = 'test-token';
 
   const createMockArtist = (id: string): SpotifyArtist => ({
     id,
     name: `Artist ${id}`,
     external_urls: { spotify: `https://spotify.com/artist/${id}` },
+    uri: `spotify:artist:${id}`,
     genres: ['rock'],
   });
 
@@ -36,20 +57,8 @@ describe('SpotifyService', () => {
 
   beforeEach(() => {
     service = new SpotifyService(TEST_ACCESS_TOKEN);
-    mockClient = {
-      getMyTopTracks: vi.fn(),
-      getMyTopArtists: vi.fn(),
-      searchTracks: vi.fn(),
-      getTrack: vi.fn(),
-      getMyDevices: vi.fn(),
-      play: vi.fn(),
-      pause: vi.fn(),
-      skipToNext: vi.fn(),
-      getMyCurrentPlaybackState: vi.fn(),
-      transferMyPlayback: vi.fn(),
-      addToQueue: vi.fn(),
-    };
-    vi.mocked(createSpotifyClient).mockReturnValue(mockClient);
+    mockClient = createMockClient();
+    clientRef.current = mockClient;
     vi.clearAllMocks();
   });
 

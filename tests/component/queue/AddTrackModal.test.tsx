@@ -25,25 +25,25 @@ describe('AddTrackModal', () => {
     createMockSpotifyTrack({
       id: 'track-1',
       name: 'Test Track 1',
-      artists: [{ id: 'artist-1', name: 'Artist 1', external_urls: { spotify: '' } }],
+      artists: [{ id: 'artist-1', name: 'Artist 1', external_urls: { spotify: '' }, uri: '' }],
       duration_ms: 180000,
       album: {
         id: 'album-1',
         name: 'Album 1',
         images: [{ url: 'https://example.com/album1.jpg', height: 640, width: 640 }],
-        external_urls: { spotify: '' },
+        external_urls: { spotify: '' }, uri: '',
       },
     }),
     createMockSpotifyTrack({
       id: 'track-2',
       name: 'Test Track 2',
-      artists: [{ id: 'artist-2', name: 'Artist 2', external_urls: { spotify: '' } }],
+      artists: [{ id: 'artist-2', name: 'Artist 2', external_urls: { spotify: '' }, uri: '' }],
       duration_ms: 240000,
       album: {
         id: 'album-2',
         name: 'Album 2',
         images: [{ url: 'https://example.com/album2.jpg', height: 640, width: 640 }],
-        external_urls: { spotify: '' },
+        external_urls: { spotify: '' }, uri: '',
       },
     }),
   ];

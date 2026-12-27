@@ -93,8 +93,8 @@ describe('Session Join/Leave API Routes', () => {
         id: 'session-123',
         code: 'ABC123',
         participants: [
-          { userId: 'host-id', name: 'Host', isHost: true, isDJ: true },
-          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false },
+          { userId: 'host-id', name: 'Host', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
+          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -221,7 +221,7 @@ describe('Session Join/Leave API Routes', () => {
         code: 'ABC123',
         hostId: 'host-id',
         participants: [
-          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false },
+          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
         ],
         djs: ['host-id'],
         settings: {

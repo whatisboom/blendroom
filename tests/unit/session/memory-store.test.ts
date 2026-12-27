@@ -235,7 +235,7 @@ describe('InMemoryStore', () => {
         id: 'session-1',
         code: 'ABC123',
         participants: [
-          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true },
+          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -243,7 +243,7 @@ describe('InMemoryStore', () => {
         id: 'session-2',
         code: 'XYZ789',
         participants: [
-          { userId: 'user-2', name: 'User 2', isHost: true, isDJ: true },
+          { userId: 'user-2', name: 'User 2', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -261,7 +261,7 @@ describe('InMemoryStore', () => {
         id: 'session-1',
         code: 'ABC123',
         participants: [
-          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true },
+          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -269,7 +269,7 @@ describe('InMemoryStore', () => {
         id: 'session-2',
         code: 'XYZ789',
         participants: [
-          { userId: 'user-1', name: 'User 1', isHost: false, isDJ: false },
+          { userId: 'user-1', name: 'User 1', isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -288,7 +288,7 @@ describe('InMemoryStore', () => {
         id: 'session-1',
         code: 'ABC123',
         participants: [
-          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true },
+          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -304,9 +304,9 @@ describe('InMemoryStore', () => {
         id: 'session-1',
         code: 'ABC123',
         participants: [
-          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true },
-          { userId: 'user-2', name: 'User 2', isHost: false, isDJ: false },
-          { userId: 'user-3', name: 'User 3', isHost: false, isDJ: true },
+          { userId: 'user-1', name: 'User 1', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
+          { userId: 'user-2', name: 'User 2', isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
+          { userId: 'user-3', name: 'User 3', isHost: false, isDJ: true, joinedAt: 0, sharesTaste: false },
         ],
       });
 
