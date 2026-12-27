@@ -7,7 +7,9 @@ import { SpotifyService } from "@/lib/services/spotify.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { z } from "zod";
 import { toTrack } from "@/lib/utils/track";
-import type { QueueItem } from "@/types";
+import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
+import type { SessionStore } from "@/lib/session/store.interface";
+import type { QueueItem, Session, SuggestedTrack, Track } from "@/types";
 
 const addTrackSchema = z.object({
   trackId: z.string().min(1),
@@ -15,7 +17,7 @@ const addTrackSchema = z.object({
 
 /**
  * POST /api/queue/[sessionId]/add
- * Add a track to the queue (DJ only)
+ * DJs add the track to the queue; other participants suggest it to the blend
  */
 export async function POST(
   req: NextRequest,
@@ -58,10 +60,9 @@ export async function POST(
       );
     }
 
-    // Check if user is DJ
-    if (!sessionService.isDJ(targetSession, session.user.id)) {
+    if (!sessionService.isParticipant(targetSession, session.user.id)) {
       return NextResponse.json(
-        { error: "Only DJs can add tracks" },
+        { error: "Not a participant of this session" },
         { status: 403 }
       );
     }
@@ -76,13 +77,17 @@ export async function POST(
       );
     }
 
-    // Create queue item
+    if (!sessionService.isDJ(targetSession, session.user.id)) {
+      return suggestTrack(targetSession, session.user.id, toTrack(track), store);
+    }
+
     const queueItem: QueueItem = {
       track: toTrack(track),
       position: targetSession.queue.length,
       addedBy: session.user.id,
       addedAt: Date.now(),
       isStable: false,
+      sourceUserIds: [session.user.id],
     };
 
     // Add to queue
@@ -113,4 +118,27 @@ export async function POST(
       { status: 500 }
     );
   }
+}
+
+async function suggestTrack(
+  session: Session,
+  userId: string,
+  track: Track,
+  store: SessionStore
+): Promise<NextResponse> {
+  const alreadyQueued = session.queue.some((item) => item.track.id === track.id);
+  const alreadySuggested = session.suggestedTracks.some(
+    (s) => s.track.id === track.id && s.userId === userId
+  );
+
+  const suggestion: SuggestedTrack = { track, userId, suggestedAt: Date.now() };
+
+  if (!alreadyQueued && !alreadySuggested) {
+    session.suggestedTracks.push(suggestion);
+    session.updatedAt = Date.now();
+    await store.set(session.id, session);
+    triggerBackgroundRegeneration(session.id, store);
+  }
+
+  return NextResponse.json({ suggested: suggestion, alreadyQueued });
 }

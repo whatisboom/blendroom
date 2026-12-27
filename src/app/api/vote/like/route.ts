@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
-import { SessionService } from "@/lib/services/session.service";
+import { SessionService, pruneLikedTracks } from "@/lib/services/session.service";
+import { SpotifyService } from "@/lib/services/spotify.service";
+import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
+import { toTrack } from "@/lib/utils/track";
+import type { Session, Track } from "@/types";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { z } from "zod";
 
@@ -69,9 +73,11 @@ export async function POST(req: NextRequest) {
       targetSession.votes.like = targetSession.votes.like.filter(
         (v) => !(v.userId === session.user.id && v.trackId === trackId)
       );
+      pruneLikedTracks(targetSession);
 
       targetSession.updatedAt = Date.now();
       await store.set(sessionId, targetSession);
+      triggerBackgroundRegeneration(sessionId, store);
 
       const likeCount = targetSession.votes.like.filter((v) => v.trackId === trackId).length;
 
@@ -88,7 +94,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Add like
+    if (!targetSession.likedTracks.some((t) => t.id === trackId)) {
+      const likedTrack = await findTrack(targetSession, trackId, session.accessToken);
+      if (!likedTrack) {
+        return NextResponse.json({ error: "Track not found" }, { status: 404 });
+      }
+      targetSession.likedTracks.push(likedTrack);
+    }
+
     targetSession.votes.like.push({
       userId: session.user.id,
       trackId,
@@ -97,6 +110,7 @@ export async function POST(req: NextRequest) {
 
     targetSession.updatedAt = Date.now();
     await store.set(sessionId, targetSession);
+    triggerBackgroundRegeneration(sessionId, store);
 
     // Count likes for this track
     const likeCount = targetSession.votes.like.filter(
@@ -129,4 +143,12 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+async function findTrack(session: Session, trackId: string, accessToken: string): Promise<Track | null> {
+  const queued = session.queue.find((item) => item.track.id === trackId);
+  if (queued) return queued.track;
+
+  const track = await new SpotifyService(accessToken).getTrack(trackId);
+  return track ? toTrack(track) : null;
 }

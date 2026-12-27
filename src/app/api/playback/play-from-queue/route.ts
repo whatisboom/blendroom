@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     await store.set(sessionId, targetSession);
 
     // Check if queue needs repopulation
-    await checkAndRepopulateQueue(targetSession, store, session.accessToken);
+    await checkAndRepopulateQueue(targetSession, store);
 
     return NextResponse.json({ success: true });
   } catch (error) {

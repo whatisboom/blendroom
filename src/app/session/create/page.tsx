@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { trackEvent } from "@/lib/logrocket";
 import { LOGROCKET_EVENTS } from "@/lib/logrocket-events";
+import { TasteConsent } from "@/components/session/TasteConsent";
 
 export default function CreateSessionPage() {
   const router = useRouter();
@@ -11,6 +12,7 @@ export default function CreateSessionPage() {
   const [error, setError] = useState<string | null>(null);
   const [showCustomCode, setShowCustomCode] = useState(false);
   const [customCode, setCustomCode] = useState("");
+  const [shareTaste, setShareTaste] = useState(false);
   const [settings, setSettings] = useState({
     voteToSkip: true,
     skipThreshold: 2,
@@ -29,6 +31,7 @@ export default function CreateSessionPage() {
         body: JSON.stringify({
           customCode: showCustomCode && customCode ? customCode : undefined,
           settings,
+          shareTaste,
         }),
       });
 
@@ -152,6 +155,8 @@ export default function CreateSessionPage() {
                 </div>
               )}
             </div>
+
+            <TasteConsent checked={shareTaste} onChange={setShareTaste} />
 
             {/* Create Button */}
             <button

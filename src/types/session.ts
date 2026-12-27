@@ -4,6 +4,7 @@
 
 import { Participant, TasteProfile } from './user';
 import { QueueItem } from './queue';
+import { Track } from './spotify';
 import { VoteState } from './vote';
 
 export type { Participant };
@@ -11,6 +12,12 @@ export type { Participant };
 export interface SessionSettings {
   voteToSkip: boolean;
   skipThreshold: number;           // Number of votes needed
+}
+
+export interface SuggestedTrack {
+  track: Track;
+  userId: string;
+  suggestedAt: number;
 }
 
 export interface SessionProfile {
@@ -29,6 +36,8 @@ export interface Session {
   queue: QueueItem[];
   playedTracks: string[];          // Track IDs that have already been played
   votes: VoteState;
+  suggestedTracks: SuggestedTrack[]; // Picked by guests through search; feed the candidate pool
+  likedTracks: Track[];            // Tracks with at least one like vote
   profile?: SessionProfile;        // Aggregated taste profile
   createdAt: number;               // Timestamp
   updatedAt: number;               // Timestamp
@@ -52,3 +61,6 @@ export interface UpdateSessionSettingsInput {
   sessionId: string;
   settings: Partial<SessionSettings>;
 }
+
+/** What participants' browsers receive: other people's taste data stays on the server */
+export type ClientSession = Omit<Session, 'profile'>;

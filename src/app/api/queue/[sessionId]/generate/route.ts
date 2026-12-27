@@ -7,9 +7,6 @@ import { QueueGenerationService } from "@/lib/services/queue-generation.service"
 import { broadcastToSession } from "@/lib/websocket/server";
 import { createErrorResponse } from "@/lib/utils/api-error-handler";
 
-// Increase timeout for queue generation (multiple Spotify API calls)
-export const maxDuration = 60;
-
 /**
  * POST /api/queue/[sessionId]/generate
  * Manually trigger queue generation (DJ only)
@@ -50,23 +47,8 @@ export async function POST(
       );
     }
 
-    // Check if profile exists
-    if (!targetSession.profile) {
-      return NextResponse.json(
-        { error: "Session profile not ready. Try again in a moment." },
-        { status: 400 }
-      );
-    }
-
-    // Generate queue
-    const queueService = new QueueGenerationService(session.accessToken);
-    const newQueue = await queueService.generateQueue(targetSession);
-
-    // Merge with existing queue (preserves first 3 as stable)
-    targetSession.queue = queueService.mergeWithStableQueue(
-      targetSession.queue,
-      newQueue
-    );
+    const previousIds = new Set(targetSession.queue.map((item) => item.track.id));
+    targetSession.queue = new QueueGenerationService().regenerateQueue(targetSession);
 
     targetSession.updatedAt = Date.now();
 
@@ -77,7 +59,7 @@ export async function POST(
 
     return NextResponse.json({
       queue: targetSession.queue,
-      generated: newQueue.length,
+      generated: targetSession.queue.filter((item) => !previousIds.has(item.track.id)).length,
     });
   } catch (error) {
     return createErrorResponse(error, "Queue Generate");

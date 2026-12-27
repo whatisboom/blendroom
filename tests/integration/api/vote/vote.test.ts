@@ -28,6 +28,10 @@ vi.mock('@/lib/websocket/server', () => ({
   broadcastToSession: vi.fn(),
 }));
 
+vi.mock('@/lib/queue-background-regen', () => ({
+  triggerBackgroundRegeneration: vi.fn(),
+}));
+
 describe('POST /api/vote/like', () => {
   const mockAccessToken = 'mock-access-token';
   const mockUserId = 'user-123';
@@ -37,6 +41,9 @@ describe('POST /api/vote/like', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(
+      createMockSpotifyTrack({ id: mockTrackId })
+    );
   });
 
   const createRequest = (body: unknown) => {
@@ -202,6 +209,41 @@ describe('POST /api/vote/like', () => {
     expect(data.success).toBe(true);
     expect(data.liked).toBe(true);
     expect(data.likeCount).toBe(1);
+  });
+
+  it('keeps the liked track so the blend can boost its artists', async () => {
+    const mockSession = createMockSession({ id: mockSessionId });
+    const { getStore } = await import('@/lib/session');
+    vi.mocked(getStore).mockReturnValue({ set: vi.fn() } as never);
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: mockUserId, name: mockUserName },
+      accessToken: mockAccessToken,
+    } as never);
+    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
+    vi.mocked(SessionService.prototype.isParticipant).mockReturnValue(true);
+
+    await LikePOST(createRequest({ sessionId: mockSessionId, trackId: mockTrackId }));
+
+    expect(SpotifyService.prototype.getTrack).toHaveBeenCalledWith(mockTrackId);
+    expect(mockSession.likedTracks.map((t) => t.id)).toEqual([mockTrackId]);
+  });
+
+  it('returns 404 when the liked track does not exist', async () => {
+    const { getStore } = await import('@/lib/session');
+    vi.mocked(getStore).mockReturnValue({ set: vi.fn() } as never);
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: mockUserId, name: mockUserName },
+      accessToken: mockAccessToken,
+    } as never);
+    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(
+      createMockSession({ id: mockSessionId })
+    );
+    vi.mocked(SessionService.prototype.isParticipant).mockReturnValue(true);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(null);
+
+    const response = await LikePOST(createRequest({ sessionId: mockSessionId, trackId: 'missing' }));
+
+    expect(response.status).toBe(404);
   });
 
   it('removes like vote when already liked (unlike)', async () => {

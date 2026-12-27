@@ -10,18 +10,21 @@ export interface AddTrackModalProps {
   onClose: () => void;
   sessionId: string;
   onTrackAdded: () => void;
+  /** Guests suggest tracks to the blend; DJs add them straight to the queue */
+  mode?: "add" | "suggest";
 }
 
 /**
- * Modal for searching and adding tracks to the queue
- * DJ-only feature
+ * Modal for searching tracks and adding or suggesting them
  */
 export function AddTrackModal({
   isOpen,
   onClose,
   sessionId,
   onTrackAdded,
+  mode = "add",
 }: AddTrackModalProps) {
+  const isSuggest = mode === "suggest";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SpotifyTrack[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -102,7 +105,7 @@ export function AddTrackModal({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add Track to Queue" size="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title={isSuggest ? "Suggest a Track" : "Add Track to Queue"} size="lg">
       {/* Search Input */}
       <div className="mb-4">
         <div className="relative">
@@ -185,12 +188,12 @@ export function AddTrackModal({
               {isAdding === track.id ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span className="text-sm">Adding...</span>
+                  <span className="text-sm">{isSuggest ? "Suggesting..." : "Adding..."}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span className="text-sm">Add</span>
+                  <span className="text-sm">{isSuggest ? "Suggest" : "Add"}</span>
                 </>
               )}
             </button>

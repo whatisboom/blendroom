@@ -34,7 +34,7 @@ export async function handleTrackCompletion(
   await store.set(sessionId, session);
 
   // Check if queue needs repopulation
-  await checkAndRepopulateQueue(session, store, accessToken);
+  await checkAndRepopulateQueue(session, store);
 
   // Get updated session (may have new tracks from auto-repopulate)
   const updatedSession = await store.get(sessionId);

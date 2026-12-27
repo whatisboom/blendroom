@@ -2,7 +2,7 @@
  * User and participant types
  */
 
-import { SpotifyArtist } from './spotify';
+import { SpotifyArtist, Track } from './spotify';
 
 export interface User {
   id: string;
@@ -16,7 +16,7 @@ export interface User {
 
 export interface TasteProfile {
   userId: string;
-  topTracks: string[];           // Track IDs
+  topTracks: Track[];
   topArtists: SpotifyArtist[];
   topGenres: string[];
   lastUpdated: number;           // Timestamp
@@ -29,5 +29,5 @@ export interface Participant {
   joinedAt: number;              // Timestamp
   isHost: boolean;
   isDJ: boolean;
-  tasteProfile?: TasteProfile;
+  sharesTaste: boolean;          // Consented to their top items shaping the queue
 }

@@ -115,7 +115,25 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        mockUserName
+        mockUserName,
+        { shareTaste: false }
+      );
+    });
+
+    it('passes the taste-sharing consent to the service', async () => {
+      vi.mocked(getServerSession).mockResolvedValue({
+        user: { id: mockUserId, name: mockUserName },
+        accessToken: mockAccessToken,
+      } as never);
+      vi.mocked(SessionService.prototype.joinSession).mockResolvedValue(createMockSession());
+
+      await JOIN_POST(createRequest({ code: 'ABC123', shareTaste: true }));
+
+      expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
+        'ABC123',
+        mockUserId,
+        mockUserName,
+        { shareTaste: true }
       );
     });
 
@@ -135,7 +153,8 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        mockUserName
+        mockUserName,
+        { shareTaste: false }
       );
     });
 
@@ -155,7 +174,8 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        'Unknown'
+        'Unknown',
+        { shareTaste: false }
       );
     });
 

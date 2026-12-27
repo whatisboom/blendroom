@@ -8,11 +8,12 @@ import { WS_EVENTS } from "@/lib/websocket/events";
 import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
 import { z } from "zod";
 
-// Increase timeout for joining session (background taste analysis)
+// Joining with consent reads the user's top items from Spotify
 export const maxDuration = 60;
 
 const joinSessionSchema = z.object({
   code: z.string().min(1),
+  shareTaste: z.boolean().optional(),
 });
 
 /**
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { code } = validation.data;
+    const { code, shareTaste } = validation.data;
 
     // Create session service
     const store = getStore();
@@ -51,7 +52,8 @@ export async function POST(req: NextRequest) {
     const joinedSession = await sessionService.joinSession(
       code.toUpperCase(),
       session.user.id,
-      session.user.name || "Unknown"
+      session.user.name || "Unknown",
+      { shareTaste: shareTaste === true }
     );
 
     // Broadcast participant joined event to all clients in the session
@@ -63,7 +65,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Trigger background queue regeneration
-    triggerBackgroundRegeneration(joinedSession.id, store, session.accessToken);
+    triggerBackgroundRegeneration(joinedSession.id, store);
 
     return NextResponse.json({
       session: {

@@ -30,7 +30,7 @@ describe("QRCodeDisplay", () => {
     expect(qrCode).toBeInTheDocument();
     expect(qrCode).toHaveAttribute(
       "data-value",
-      `${mockOrigin}/join?code=${mockSessionCode}`
+      `${mockOrigin}/session/join?code=${mockSessionCode}`
     );
   });
 
@@ -82,7 +82,7 @@ describe("QRCodeDisplay", () => {
     let qrCode = screen.getByTestId("qr-code");
     expect(qrCode).toHaveAttribute(
       "data-value",
-      `${mockOrigin}/join?code=${sessionCode1}`
+      `${mockOrigin}/session/join?code=${sessionCode1}`
     );
 
     const sessionCode2 = "DEF456";
@@ -91,7 +91,7 @@ describe("QRCodeDisplay", () => {
     qrCode = screen.getByTestId("qr-code");
     expect(qrCode).toHaveAttribute(
       "data-value",
-      `${mockOrigin}/join?code=${sessionCode2}`
+      `${mockOrigin}/session/join?code=${sessionCode2}`
     );
   });
 
@@ -102,7 +102,7 @@ describe("QRCodeDisplay", () => {
     const qrCode = screen.getByTestId("qr-code");
     expect(qrCode).toHaveAttribute(
       "data-value",
-      `${mockOrigin}/join?code=${specialCode}`
+      `${mockOrigin}/session/join?code=${specialCode}`
     );
   });
 });

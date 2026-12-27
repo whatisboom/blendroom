@@ -337,4 +337,34 @@ describe('InMemoryStore', () => {
       expect(result2).toBeNull();
     });
   });
+
+  describe('expiry', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it('drops a session 24 hours after its last write', async () => {
+      let now = 0;
+      const expiringStore = new InMemoryStore(() => now);
+      await expiringStore.set('s1', createMockSession({ id: 's1', code: 'CODE1' }));
+
+      now = DAY_MS - 1;
+      expect(await expiringStore.get('s1')).not.toBeNull();
+
+      now = DAY_MS;
+      expect(await expiringStore.get('s1')).toBeNull();
+      expect(await expiringStore.getByCode('CODE1')).toBeNull();
+    });
+
+    it('extends the lifetime on every write', async () => {
+      let now = 0;
+      const expiringStore = new InMemoryStore(() => now);
+      const session = createMockSession({ id: 's1' });
+      await expiringStore.set('s1', session);
+
+      now = DAY_MS - 1;
+      await expiringStore.set('s1', session);
+      now = DAY_MS + 1;
+
+      expect(await expiringStore.get('s1')).not.toBeNull();
+    });
+  });
 });

@@ -11,6 +11,7 @@ export const maxDuration = 60;
 
 const createSessionSchema = z.object({
   customCode: z.string().min(4).max(12).optional(),
+  shareTaste: z.boolean().optional(),
   settings: z.object({
     voteToSkip: z.boolean().optional(),
     skipThreshold: z.number().int().min(1).optional(),
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { customCode, settings } = validation.data;
+    const { customCode, settings, shareTaste } = validation.data;
 
     // Create session service
     const store = getStore();
@@ -56,6 +57,7 @@ export async function POST(req: NextRequest) {
       {
         customCode,
         settings,
+        shareTaste: shareTaste === true,
       }
     );
 

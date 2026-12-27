@@ -1,11 +1,14 @@
-import { Session, Participant, SessionSettings } from "@/types";
+import { Session, Participant, SessionSettings, TasteProfile } from "@/types";
 import { SessionStore } from "../session/store.interface";
 import { generateSessionCode } from "../utils/session-code";
 import { logErrorDetails } from "../utils/api-error-handler";
 import { nanoid } from "nanoid";
-import { TasteAnalysisService } from "./taste-analysis.service";
+import { TasteAnalysisService, buildSessionProfile } from "./taste-analysis.service";
 import { QueueGenerationService } from "./queue-generation.service";
-import { MAX_QUEUE_SIZE } from "../constants";
+
+interface ParticipantOptions {
+  shareTaste?: boolean;
+}
 
 /**
  * Service for managing sessions
@@ -14,13 +17,12 @@ export class SessionService {
   private store: SessionStore;
   private tasteAnalysisService: TasteAnalysisService;
   private queueGenerationService: QueueGenerationService;
-  private accessToken: string;
 
+  /** The access token belongs to the user making the request */
   constructor(store: SessionStore, accessToken: string) {
     this.store = store;
-    this.accessToken = accessToken;
     this.tasteAnalysisService = new TasteAnalysisService(accessToken);
-    this.queueGenerationService = new QueueGenerationService(accessToken);
+    this.queueGenerationService = new QueueGenerationService();
   }
 
   /**
@@ -32,6 +34,7 @@ export class SessionService {
     options?: {
       settings?: Partial<SessionSettings>;
       customCode?: string; // Optional custom join code (premium feature)
+      shareTaste?: boolean;
     }
   ): Promise<Session> {
     const sessionId = nanoid();
@@ -61,6 +64,7 @@ export class SessionService {
       joinedAt: Date.now(),
       isHost: true,
       isDJ: true,
+      sharesTaste: options?.shareTaste === true,
     };
 
     const session: Session = {
@@ -76,6 +80,8 @@ export class SessionService {
         skip: [],
         like: [],
       },
+      suggestedTracks: [],
+      likedTracks: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
       lastParticipantChange: Date.now(),
@@ -83,71 +89,67 @@ export class SessionService {
 
     await this.store.set(sessionId, session);
 
-    // Generate initial profile and queue in background
-    // This prevents timeout on session creation
-    this.initializeSessionInBackground(sessionId).catch((err) => {
+    // Host taste and the first queue load in the background so creation returns quickly
+    this.initializeSessionInBackground(sessionId, host).catch((err) => {
       console.error(`Failed to initialize session ${sessionId}:`, err);
     });
 
     return session;
   }
 
-  /**
-   * Join an existing session
-   */
+  /** Reads top items with the joiner's own token only when shareTaste is set; rejoining updates consent */
   async joinSession(
     code: string,
     userId: string,
-    userName: string
+    userName: string,
+    options?: ParticipantOptions
   ): Promise<Session> {
-    const session = await this.store.getByCode(code);
+    const found = await this.store.getByCode(code);
 
-    if (!session) {
+    if (!found) {
       throw new Error("Session not found");
     }
 
-    // Check if user is already in session
+    const tasteProfile = options?.shareTaste
+      ? await this.readTasteProfile(userId)
+      : undefined;
+
+    // Re-read so changes made while Spotify answered are not overwritten
+    const session = (await this.store.get(found.id)) ?? found;
+
     const existingParticipant = session.participants.find(
       (p) => p.userId === userId
     );
 
     if (existingParticipant) {
-      return session;
+      existingParticipant.sharesTaste = tasteProfile !== undefined;
+    } else {
+      session.participants.push({
+        userId,
+        name: userName,
+        joinedAt: Date.now(),
+        isHost: false,
+        isDJ: false,
+        sharesTaste: tasteProfile !== undefined,
+      });
+      session.lastParticipantChange = Date.now();
+
+      if (session.settings.voteToSkip) {
+        session.settings.skipThreshold = Math.ceil(
+          session.participants.length / 2
+        );
+      }
     }
 
-    // Add participant
-    const participant: Participant = {
-      userId,
-      name: userName,
-      joinedAt: Date.now(),
-      isHost: false,
-      isDJ: false,
-    };
-
-    session.participants.push(participant);
+    setTasteProfile(session, userId, tasteProfile);
     session.updatedAt = Date.now();
-    session.lastParticipantChange = Date.now();
-
-    // Update skip threshold based on new participant count
-    if (session.settings.voteToSkip) {
-      session.settings.skipThreshold = Math.ceil(
-        session.participants.length / 2
-      );
-    }
 
     await this.store.set(session.id, session);
-
-    // Trigger profile update (background)
-    this.updateSessionProfile(session.id).catch((err) =>
-      console.error("Failed to update session profile:", err)
-    );
 
     return session;
   }
 
-  /**
-   * Leave a session
-   */
+  /** Also deletes the participant's taste data, suggestions and votes */
   async leaveSession(sessionId: string, userId: string): Promise<void> {
     const session = await this.store.get(sessionId);
 
@@ -163,9 +165,11 @@ export class SessionService {
     // Remove from DJs if applicable
     session.djs = session.djs.filter((id) => id !== userId);
 
-    // Remove user's votes
     session.votes.skip = session.votes.skip.filter((v) => v.userId !== userId);
     session.votes.like = session.votes.like.filter((v) => v.userId !== userId);
+    session.suggestedTracks = session.suggestedTracks.filter((s) => s.userId !== userId);
+    pruneLikedTracks(session);
+    setTasteProfile(session, userId, undefined);
 
     session.updatedAt = Date.now();
     session.lastParticipantChange = Date.now();
@@ -195,11 +199,6 @@ export class SessionService {
     }
 
     await this.store.set(sessionId, session);
-
-    // Trigger profile update (background)
-    this.updateSessionProfile(sessionId).catch((err) =>
-      console.error("Failed to update session profile:", err)
-    );
   }
 
   /**
@@ -314,62 +313,6 @@ export class SessionService {
   }
 
   /**
-   * Update session profile based on participants
-   * Reuses existing taste profiles when participants haven't changed
-   */
-  async updateSessionProfile(sessionId: string): Promise<void> {
-    const session = await this.store.get(sessionId);
-
-    if (!session) {
-      return;
-    }
-
-    try {
-      console.log(`Updating profile for session ${sessionId} with ${session.participants.length} participants`);
-
-      // Check if we can reuse existing taste profiles
-      const existingProfile = session.profile;
-      const tasteProfiles = existingProfile?.tasteProfiles || [];
-
-      // Get participant IDs from existing profiles
-      const existingUserIds = new Set(tasteProfiles.map(p => p.userId));
-      const currentUserIds = new Set(session.participants.map(p => p.userId));
-
-      // Only regenerate if participants have changed
-      const participantsChanged =
-        existingUserIds.size !== currentUserIds.size ||
-        !Array.from(currentUserIds).every(id => existingUserIds.has(id));
-
-      if (participantsChanged || tasteProfiles.length === 0) {
-        console.log(`Participants changed or no existing profiles, regenerating for session ${sessionId}`);
-        const profile = await this.tasteAnalysisService.generateSessionProfile(
-          session.participants
-        );
-        session.profile = profile;
-      } else {
-        console.log(`Reusing existing taste profiles for session ${sessionId}, only updating common artists/genres`);
-        // Reuse existing taste profiles, just update common artists/genres
-        const commonArtistObjects = this.tasteAnalysisService.findCommonArtists(tasteProfiles);
-        const commonArtists = commonArtistObjects.map((a) => a.id);
-        const commonGenres = this.tasteAnalysisService.findCommonGenres(tasteProfiles);
-
-        session.profile = {
-          commonArtists,
-          commonGenres,
-          tasteProfiles, // Reuse existing profiles
-        };
-      }
-
-      session.updatedAt = Date.now();
-      await this.store.set(sessionId, session);
-      console.log(`Successfully updated profile for session ${sessionId}`);
-    } catch (error) {
-      logErrorDetails("Update Session Profile", error);
-      throw error;
-    }
-  }
-
-  /**
    * Validate custom code format
    * - Must be 4-12 characters
    * - Only alphanumeric and hyphens
@@ -425,39 +368,70 @@ export class SessionService {
     return session.participants.some((p) => p.userId === userId);
   }
 
-  /**
-   * Initialize session profile and queue in background
-   * Called asynchronously after session creation to avoid timeout
-   */
-  private async initializeSessionInBackground(sessionId: string): Promise<void> {
+  /** A failed read leaves the participant in the session without taste data */
+  private async readTasteProfile(userId: string): Promise<TasteProfile | undefined> {
+    try {
+      return await this.tasteAnalysisService.analyzeUserTaste(userId);
+    } catch (error) {
+      logErrorDetails("Taste Analysis", error);
+      return undefined;
+    }
+  }
+
+  private async initializeSessionInBackground(
+    sessionId: string,
+    host: Participant
+  ): Promise<void> {
     console.log(`[SessionInit] Starting background initialization for session ${sessionId}`);
 
     try {
-      // Generate initial profile
-      await this.updateSessionProfile(sessionId);
-      console.log(`[SessionInit] Profile generated for session ${sessionId}`);
+      const tasteProfile = host.sharesTaste
+        ? await this.readTasteProfile(host.userId)
+        : undefined;
 
-      // Generate initial queue
       const session = await this.store.get(sessionId);
-      if (session && session.profile) {
-        const initialQueue = await this.queueGenerationService.generateQueue(
-          session,
-          MAX_QUEUE_SIZE
-        );
-        session.queue = initialQueue;
-        session.updatedAt = Date.now();
-        await this.store.set(sessionId, session);
-        console.log(`[SessionInit] Generated initial queue with ${initialQueue.length} tracks for session ${sessionId}`);
-
-        // Import and broadcast queue update
-        const { broadcastToSession } = await import("../websocket/server");
-        const { WS_EVENTS } = await import("../websocket/events");
-        broadcastToSession(sessionId, WS_EVENTS.QUEUE_UPDATED, initialQueue);
-        console.log(`[SessionInit] Broadcasted queue update for session ${sessionId}`);
+      if (!session) {
+        return;
       }
+
+      const storedHost = session.participants.find((p) => p.userId === host.userId);
+      if (storedHost) {
+        storedHost.sharesTaste = tasteProfile !== undefined;
+        setTasteProfile(session, host.userId, tasteProfile);
+      } else if (!session.profile) {
+        session.profile = buildSessionProfile([]);
+      }
+
+      session.queue = this.queueGenerationService.regenerateQueue(session);
+      session.updatedAt = Date.now();
+      await this.store.set(sessionId, session);
+      console.log(`[SessionInit] Generated initial queue with ${session.queue.length} tracks for session ${sessionId}`);
+
+      const { broadcastToSession } = await import("../websocket/server");
+      const { WS_EVENTS } = await import("../websocket/events");
+      broadcastToSession(sessionId, WS_EVENTS.QUEUE_UPDATED, session.queue);
     } catch (error) {
       logErrorDetails("SessionInit", error);
       // Session remains valid without queue - user can generate manually
     }
   }
+}
+
+/** Pass undefined to remove the participant's profile */
+export function setTasteProfile(
+  session: Session,
+  userId: string,
+  tasteProfile: TasteProfile | undefined
+): void {
+  const others = (session.profile?.tasteProfiles ?? []).filter(
+    (p) => p.userId !== userId
+  );
+  session.profile = buildSessionProfile(
+    tasteProfile ? [...others, tasteProfile] : others
+  );
+}
+
+export function pruneLikedTracks(session: Session): void {
+  const likedIds = new Set(session.votes.like.map((v) => v.trackId));
+  session.likedTracks = session.likedTracks.filter((t) => likedIds.has(t.id));
 }

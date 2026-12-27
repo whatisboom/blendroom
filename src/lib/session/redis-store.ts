@@ -1,6 +1,7 @@
 import { Session } from "@/types";
 import { SessionStore } from "./store.interface";
 import Redis from "ioredis";
+import { SESSION_TTL_SECONDS } from "../constants";
 
 /**
  * Type guard to validate Session data from Redis
@@ -30,7 +31,7 @@ export class RedisStore implements SessionStore {
   private readonly codePrefix = "code:";
   private readonly userPrefix = "user:";
   private readonly sessionsSet = "sessions:active"; // Set to track all active sessions
-  private readonly ttl = 60 * 60 * 24; // 24 hours
+  private readonly ttl = SESSION_TTL_SECONDS;
 
   constructor(redisUrl?: string) {
     this.redis = new Redis(redisUrl || process.env.REDIS_URL || "redis://localhost:6379", {
