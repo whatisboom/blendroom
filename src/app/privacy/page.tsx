@@ -31,7 +31,8 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-white">What blendroom gets from Spotify</h2>
         <p>
           When you sign in with Spotify, blendroom receives your Spotify user ID, display name and
-          profile picture. It asks Spotify for these permissions:
+          profile picture. blendroom does not use or store the picture. It asks Spotify for these
+          permissions:
         </p>
         <ul className="list-disc pl-6 space-y-1">
           <li>
@@ -55,7 +56,7 @@ export default function PrivacyPage() {
         <ul className="list-disc pl-6 space-y-1">
           <li>In your browser: an encrypted sign-in cookie holding your Spotify access tokens.</li>
           <li>
-            On {operator}&apos;s server, attached to the session you are in: your name and picture,
+            On {operator}&apos;s server, attached to the session you are in: your display name,
             your top tracks and artists if you shared them, the tracks you suggest and like, and your
             skip votes. If you are the DJ who connected the session&apos;s device, your Spotify
             access tokens are kept there too, so the session can control playback.
@@ -66,8 +67,8 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-white">Who sees it</h2>
         <p>
-          Other people in your session see your name, your picture, and the tracks you suggest and
-          like. They never see your top tracks and artists or your tokens. Apart from the requests
+          Other people in your session see your display name, the tracks you suggest and like, and your skip
+          votes. They never see your top tracks and artists or your tokens. Apart from the requests
           it makes to Spotify, blendroom sends none of this anywhere: there is no analytics and no
           advertising.
         </p>
@@ -77,7 +78,6 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-white">When it is deleted</h2>
         <ul className="list-disc pl-6 space-y-1">
           <li>When you leave the session.</li>
-          <li>When the host ends the session.</li>
           <li>
             Automatically after {formatDuration(SESSION_TTL_SECONDS)} without any activity in the
             session.
