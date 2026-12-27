@@ -4,20 +4,15 @@ import SpotifyProvider from "next-auth/providers/spotify";
 
 /**
  * Spotify scopes needed for the app:
- * - user-read-email: Read user email
- * - user-read-private: Read user profile
  * - user-top-read: Get user's top tracks and artists
  * - user-read-playback-state: Read playback state
  * - user-modify-playback-state: Control playback
- * - streaming: Web Playback SDK
+ * - user-read-currently-playing: Read the current track
  */
 const SPOTIFY_SCOPES = [
-  "user-read-email",
-  "user-read-private",
   "user-top-read",
   "user-read-playback-state",
   "user-modify-playback-state",
-  "streaming",
   "user-read-currently-playing",
 ].join(" ");
 

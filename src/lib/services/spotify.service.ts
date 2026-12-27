@@ -1,5 +1,5 @@
 import { createSpotifyClient, spotifyRateLimiter } from "@/lib/utils/spotify-client";
-import type { SpotifyTrack, AudioFeatures, SpotifyArtist, Track, SpotifyDevice, PlaybackState } from "@/types";
+import type { SpotifyTrack, SpotifyArtist, Track, SpotifyDevice, PlaybackState } from "@/types";
 
 /**
  * Options for play method
@@ -70,38 +70,6 @@ export class SpotifyService {
       }
       return items;
     });
-  }
-
-  /**
-   * Get audio features for multiple tracks
-   */
-  async getAudioFeatures(trackIds: string[]): Promise<AudioFeatures[]> {
-    // Spotify API limit: 100 tracks per request
-    const chunks = this.chunkArray(trackIds, 100);
-    const allFeatures: AudioFeatures[] = [];
-
-    console.log(`Getting audio features for ${trackIds.length} tracks in ${chunks.length} chunks`);
-
-    for (const chunk of chunks) {
-      try {
-        const features = await spotifyRateLimiter.execute(async () => {
-          const client = createSpotifyClient(this.accessToken);
-          console.log(`Fetching audio features for chunk of ${chunk.length} tracks`);
-          const response = await client.getAudioFeaturesForTracks(chunk);
-          console.log(`Successfully fetched audio features for ${chunk.length} tracks`);
-          return response.body.audio_features.filter((f: AudioFeatures | null): f is AudioFeatures => f !== null);
-        });
-        allFeatures.push(...features);
-      } catch (error) {
-        console.error(`Error fetching audio features for chunk:`, error);
-        // Log track IDs for debugging
-        console.error(`Track IDs that failed:`, chunk);
-        throw error;
-      }
-    }
-
-    console.log(`Successfully retrieved ${allFeatures.length} audio features`);
-    return allFeatures;
   }
 
   /**
@@ -251,16 +219,5 @@ export class SpotifyService {
       if (deviceId) options.device_id = deviceId;
       await client.addToQueue(trackUri, options);
     });
-  }
-
-  /**
-   * Helper: Chunk array into smaller arrays
-   */
-  private chunkArray<T>(array: T[], size: number): T[][] {
-    const chunks: T[][] = [];
-    for (let i = 0; i < array.length; i += size) {
-      chunks.push(array.slice(i, i + size));
-    }
-    return chunks;
   }
 }

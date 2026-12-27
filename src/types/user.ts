@@ -8,7 +8,6 @@ export interface User {
   id: string;
   spotifyId: string;
   name: string;
-  email?: string;
   image?: string;
   accessToken: string;
   refreshToken: string;
