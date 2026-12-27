@@ -41,7 +41,6 @@ describe('SpotifyService', () => {
       getMyTopArtists: vi.fn(),
       searchTracks: vi.fn(),
       getTrack: vi.fn(),
-      getArtistTopTracks: vi.fn(),
       getMyDevices: vi.fn(),
       play: vi.fn(),
       pause: vi.fn(),
@@ -172,38 +171,6 @@ describe('SpotifyService', () => {
       const tracks = await service.searchTracks('no results');
 
       expect(tracks).toEqual([]);
-    });
-  });
-
-  describe('searchTracksByArtist', () => {
-    it('fetches artist top tracks', async () => {
-      const mockTracks = [
-        createMockSpotifyTrack({ id: 'track-1' }),
-        createMockSpotifyTrack({ id: 'track-2' }),
-      ];
-
-      vi.mocked(mockClient.getArtistTopTracks).mockResolvedValue({
-        body: { tracks: mockTracks },
-      });
-
-      const tracks = await service.searchTracksByArtist('artist-1');
-
-      expect(mockClient.getArtistTopTracks).toHaveBeenCalledWith('artist-1', 'US');
-      expect(tracks).toEqual(mockTracks);
-    });
-
-    it('respects limit parameter', async () => {
-      const mockTracks = Array.from({ length: 10 }, (_, i) =>
-        createMockSpotifyTrack({ id: `track-${i}` })
-      );
-
-      vi.mocked(mockClient.getArtistTopTracks).mockResolvedValue({
-        body: { tracks: mockTracks },
-      });
-
-      const tracks = await service.searchTracksByArtist('artist-1', 5);
-
-      expect(tracks).toHaveLength(5);
     });
   });
 

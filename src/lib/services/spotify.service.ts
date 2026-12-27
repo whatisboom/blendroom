@@ -91,21 +91,6 @@ export class SpotifyService {
   }
 
   /**
-   * Search for tracks by artist ID
-   */
-  async searchTracksByArtist(artistId: string, limit = 20): Promise<Track[]> {
-    return spotifyRateLimiter.execute(async () => {
-      const client = createSpotifyClient(this.accessToken);
-      const response = await client.getArtistTopTracks(artistId, "US");
-      const tracks = response.body.tracks;
-      if (!Array.isArray(tracks)) {
-        return [];
-      }
-      return tracks.slice(0, limit);
-    });
-  }
-
-  /**
    * Get a single track by ID. Returns null when Spotify has no such track.
    */
   async getTrack(trackId: string): Promise<Track | null> {

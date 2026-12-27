@@ -71,12 +71,6 @@ declare module "spotify-web-api-node" {
       options?: { market?: string }
     ): Promise<{ body: SpotifyApi.SingleTrackResponse }>;
 
-    // Artist methods
-    getArtistTopTracks(
-      artistId: string,
-      country: string
-    ): Promise<{ body: { tracks: SpotifyApi.TrackObjectFull[] } }>;
-
     // Queue methods
     addToQueue(
       trackUri: string,
