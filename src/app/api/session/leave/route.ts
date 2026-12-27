@@ -3,9 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
-import { broadcastToSession } from "@/lib/websocket/server";
-import { WS_EVENTS } from "@/lib/websocket/events";
-import { triggerBackgroundRegeneration, cancelPendingRegeneration } from "@/lib/queue-background-regen";
+import { leaveAndNotify } from "@/lib/services/leave-and-notify";
 import { z } from "zod";
 
 const leaveSessionSchema = z.object({
@@ -44,22 +42,7 @@ export async function POST(req: NextRequest) {
     const store = getStore();
     const sessionService = new SessionService(store, session.accessToken);
 
-    // Leave session
-    await sessionService.leaveSession(sessionId, session.user.id);
-
-    // Broadcast participant left event
-    broadcastToSession(sessionId, WS_EVENTS.PARTICIPANT_LEFT, session.user.id);
-
-    // Check if session still exists (has participants)
-    const updatedSession = await store.get(sessionId);
-
-    if (updatedSession && updatedSession.participants.length > 0) {
-      // Trigger background queue regeneration
-      triggerBackgroundRegeneration(sessionId, store);
-    } else {
-      // Session was deleted (no participants left), cancel any pending regeneration
-      cancelPendingRegeneration(sessionId);
-    }
+    await leaveAndNotify(store, sessionService, sessionId, session.user.id);
 
     return NextResponse.json({ success: true });
   } catch (error) {
