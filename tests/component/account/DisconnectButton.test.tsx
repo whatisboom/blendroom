@@ -74,4 +74,27 @@ describe('DisconnectButton', () => {
     expect(signOut).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /disconnect/i })).toBeEnabled();
   });
+
+  it('disables the button while the request is in flight', () => {
+    signedIn();
+    fetchMock.mockReturnValue(new Promise(() => {}));
+
+    render(<DisconnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: /disconnect/i }));
+
+    expect(screen.getByRole('button', { name: 'Disconnecting...' })).toBeDisabled();
+  });
+
+  it('says the data is deleted when only signing out fails', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
+    vi.mocked(signOut).mockRejectedValueOnce(new Error('Failed to fetch'));
+
+    render(<DisconnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: /disconnect/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your data is deleted, but signing out failed. Try again.'
+    );
+  });
 });

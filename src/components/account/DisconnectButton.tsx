@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 
 export const SPOTIFY_APPS_URL = "https://www.spotify.com/account/apps/";
+
+const DISCONNECT_FAILED = "Disconnect failed. Try again.";
+const SIGN_OUT_FAILED = "Your data is deleted, but signing out failed. Try again.";
 
 type DisconnectStatus = "idle" | "working" | "done";
 
@@ -11,7 +14,7 @@ function errorMessage(data: unknown): string {
   if (typeof data === "object" && data !== null && "error" in data && typeof data.error === "string") {
     return data.error;
   }
-  return "Disconnect failed. Try again.";
+  return DISCONNECT_FAILED;
 }
 
 function SpotifyAppsLink() {
@@ -26,28 +29,47 @@ export function DisconnectButton() {
   const { status: authStatus } = useSession();
   const [status, setStatus] = useState<DisconnectStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const doneRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (status === "done") doneRef.current?.focus();
+  }, [status]);
+
+  function fail(message: string) {
+    setError(message);
+    setStatus("idle");
+  }
 
   async function disconnect() {
     if (!window.confirm("Delete your blendroom data and sign out?")) return;
 
     setStatus("working");
     setError(null);
+
+    let response: Response;
     try {
-      const response = await fetch("/api/account/disconnect", { method: "POST" });
-      if (!response.ok) {
-        throw new Error(errorMessage(await response.json().catch(() => null)));
-      }
-      await signOut({ redirect: false });
-      setStatus("done");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Disconnect failed. Try again.");
-      setStatus("idle");
+      response = await fetch("/api/account/disconnect", { method: "POST" });
+    } catch {
+      fail(DISCONNECT_FAILED);
+      return;
     }
+    if (!response.ok) {
+      fail(errorMessage(await response.json().catch(() => null)));
+      return;
+    }
+
+    try {
+      await signOut({ redirect: false });
+    } catch {
+      fail(SIGN_OUT_FAILED);
+      return;
+    }
+    setStatus("done");
   }
 
   if (status === "done") {
     return (
-      <p role="status" className="text-green-400">
+      <p ref={doneRef} role="status" tabIndex={-1} className="text-green-400">
         Your blendroom data is deleted and you are signed out. To remove blendroom&apos;s access
         completely, open <SpotifyAppsLink />.
       </p>
