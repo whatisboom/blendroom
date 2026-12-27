@@ -138,7 +138,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(null);
 
     const request = createRequest(mockSessionId, { trackId: 'nonexistent' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -164,7 +164,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -204,7 +204,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -236,7 +236,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -254,7 +254,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
     expect(data.added).toHaveProperty('isStable');
   });
 
-  it('searches Spotify with correct query format', async () => {
+  it('looks the track up by ID', async () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       djs: [mockUserId],
@@ -269,12 +269,12 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'abc123' });
     await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
 
-    expect(SpotifyService.prototype.searchTracks).toHaveBeenCalledWith('track:abc123', 1);
+    expect(SpotifyService.prototype.getTrack).toHaveBeenCalledWith('abc123');
   });
 
   it('handles Spotify API errors', async () => {
@@ -290,7 +290,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockRejectedValue(
+    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue(
       new Error('Spotify API error')
     );
 
@@ -315,7 +315,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockRejectedValue('Unexpected error');
+    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue('Unexpected error');
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });

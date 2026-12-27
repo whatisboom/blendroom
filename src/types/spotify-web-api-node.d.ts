@@ -66,6 +66,11 @@ declare module "spotify-web-api-node" {
       options?: { limit?: number; offset?: number; market?: string }
     ): Promise<{ body: SpotifyApi.TrackSearchResponse }>;
 
+    getTrack(
+      trackId: string,
+      options?: { market?: string }
+    ): Promise<{ body: SpotifyApi.SingleTrackResponse }>;
+
     // Artist methods
     getArtistTopTracks(
       artistId: string,

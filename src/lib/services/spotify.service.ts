@@ -1,4 +1,6 @@
 import { createSpotifyClient, spotifyRateLimiter } from "@/lib/utils/spotify-client";
+import { isSpotifyError } from "@/lib/utils/api-error-handler";
+import { SPOTIFY_SEARCH_MAX_LIMIT } from "@/lib/constants";
 import type { SpotifyTrack, SpotifyArtist, Track, SpotifyDevice, PlaybackState } from "@/types";
 
 /**
@@ -75,10 +77,11 @@ export class SpotifyService {
   /**
    * Search for tracks
    */
-  async searchTracks(query: string, limit = 20): Promise<SpotifyTrack[]> {
+  async searchTracks(query: string, limit = SPOTIFY_SEARCH_MAX_LIMIT): Promise<SpotifyTrack[]> {
+    const cappedLimit = Math.min(Math.max(1, limit), SPOTIFY_SEARCH_MAX_LIMIT);
     return spotifyRateLimiter.execute(async () => {
       const client = createSpotifyClient(this.accessToken);
-      const response = await client.searchTracks(query, { limit });
+      const response = await client.searchTracks(query, { limit: cappedLimit });
       const items = response.body.tracks?.items;
       if (!Array.isArray(items)) {
         return [];
@@ -103,18 +106,20 @@ export class SpotifyService {
   }
 
   /**
-   * Search for tracks by genre using search query
+   * Get a single track by ID. Returns null when Spotify has no such track.
    */
-  async searchTracksByGenre(genre: string, limit = 20): Promise<Track[]> {
+  async getTrack(trackId: string): Promise<Track | null> {
     return spotifyRateLimiter.execute(async () => {
       const client = createSpotifyClient(this.accessToken);
-      const query = `genre:"${genre}"`;
-      const response = await client.searchTracks(query, { limit });
-      const items = response.body.tracks?.items;
-      if (!Array.isArray(items)) {
-        return [];
+      try {
+        const response = await client.getTrack(trackId);
+        return response.body;
+      } catch (error) {
+        if (isSpotifyError(error) && error.statusCode === 404) {
+          return null;
+        }
+        throw error;
       }
-      return items;
     });
   }
 

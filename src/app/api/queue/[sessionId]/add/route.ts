@@ -6,6 +6,7 @@ import { SessionService } from "@/lib/services/session.service";
 import { SpotifyService } from "@/lib/services/spotify.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { z } from "zod";
+import { toTrack } from "@/lib/utils/track";
 import type { QueueItem } from "@/types";
 
 const addTrackSchema = z.object({
@@ -65,31 +66,19 @@ export async function POST(
       );
     }
 
-    // Fetch track details from Spotify (search by ID to get full track object)
     const spotifyService = new SpotifyService(session.accessToken);
-    const searchResults = await spotifyService.searchTracks(`track:${trackId}`, 1);
+    const track = await spotifyService.getTrack(trackId);
 
-    if (searchResults.length === 0) {
+    if (!track) {
       return NextResponse.json(
         { error: "Track not found" },
         { status: 404 }
       );
     }
 
-    const track = searchResults[0];
-
     // Create queue item
     const queueItem: QueueItem = {
-      track: {
-        id: track.id,
-        name: track.name,
-        uri: track.uri,
-        duration_ms: track.duration_ms,
-        artists: track.artists,
-        album: track.album,
-        preview_url: track.preview_url,
-        external_urls: track.external_urls,
-      },
+      track: toTrack(track),
       position: targetSession.queue.length,
       addedBy: session.user.id,
       addedAt: Date.now(),

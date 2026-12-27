@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { SpotifyService } from "@/lib/services/spotify.service";
+import { SPOTIFY_SEARCH_MAX_LIMIT } from "@/lib/constants";
 import { z } from "zod";
 
 const searchSchema = z.object({
   q: z.string().min(1).max(200),
-  limit: z.number().min(1).max(50).optional(),
+  limit: z.number().int().min(1).max(SPOTIFY_SEARCH_MAX_LIMIT).optional(),
 });
 
 /**
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const { q, limit: searchLimit = 20 } = validation.data;
+    const { q, limit: searchLimit = SPOTIFY_SEARCH_MAX_LIMIT } = validation.data;
 
     // Search tracks
     const spotifyService = new SpotifyService(session.accessToken);
