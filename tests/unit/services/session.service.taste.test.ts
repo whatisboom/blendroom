@@ -114,6 +114,42 @@ describe('SessionService - taste data and consent', () => {
     expect(after?.nowPlaying).toBeUndefined();
   });
 
+  it('stops using a DJ\u2019s Spotify account when the host removes their DJ rights', async () => {
+    const service = getService();
+    const store = getStore();
+    const session = await service.createSession('host', 'Host');
+    await service.joinSession(session.code, 'guest', 'Guest');
+    await service.manageDJ(session.id, 'host', 'guest', 'add');
+
+    const stored = await store.get(session.id);
+    stored!.playbackOwner = { userId: 'guest', accessToken: 'at', refreshToken: 'rt', expiresAt: 1 };
+    stored!.activeDeviceId = 'tv';
+    await store.set(session.id, stored!);
+
+    await service.manageDJ(session.id, 'host', 'guest', 'remove');
+    const after = await store.get(session.id);
+
+    expect(after?.playbackOwner).toBeUndefined();
+    expect(after?.activeDeviceId).toBeUndefined();
+  });
+
+  it('removes a leaving guest from the sources of queued tracks', async () => {
+    const service = getService();
+    const store = getStore();
+    const session = await service.createSession('host', 'Host');
+    await service.joinSession(session.code, 'guest', 'Guest');
+
+    const stored = await store.get(session.id);
+    stored!.queue = [
+      { track: createMockSpotifyTrack({ id: 'q1' }), position: 0, addedBy: 'algorithm', addedAt: 0, isStable: true, sourceUserIds: ['guest', 'host'] },
+    ];
+    await store.set(session.id, stored!);
+
+    await service.leaveSession(session.id, 'guest');
+
+    expect((await store.get(session.id))?.queue[0].sourceUserIds).toEqual(['host']);
+  });
+
   it('reads the host\u2019s taste in the background when the host consents', async () => {
     serviceMocks.analyzeUserTaste.mockResolvedValue(profileFor('host'));
     const service = getService();

@@ -156,10 +156,13 @@ Standard structure for all API routes:
 
 **Flow**:
 1. A DJ selects a device; their tokens are stored on the session
-2. Play, skip and vote skip replace Spotify's play list with the session queue (`playQueueFrom` in `lib/utils/playback.ts`), so regenerations can't drift from what plays
-3. Every client polls `/api/playback/state?sessionId=`; reads are cached per session (`lib/playback/state.ts`)
-4. Clients report track changes to `/api/playback/track-change`; under a per-session lock the first report advances the queue, duplicates are ignored, and a track that is neither playing nor next puts the session queue back on the device
-5. Play after pause resumes the paused track
+2. Play, skip and vote skip give the device the target track plus only the stable tracks after it (`playQueueFrom` in `lib/utils/playback.ts`), which regeneration never changes; `session.deviceUpcoming` records what the device holds, and once it has played everything it gets the next track through Spotify's queue
+3. A server-side monitor (`lib/playback/monitor.ts`) reads the device every few seconds and calls `syncWithDevice`, so the queue advances while every phone is asleep. `/api/playback/track-change` only asks for an early sync; it never trusts the track id a client sends
+4. `syncWithDevice` advances when the device reaches `queue[0]`, ignores other devices on the owner's account, and puts the session queue back on the device when it plays anything else
+5. Every client polls `/api/playback/state?sessionId=`; reads are cached per session (`lib/playback/state.ts`) and other devices' playback is hidden
+6. Play after pause resumes the paused track; play while already playing does nothing
+
+**Locking**: every read-modify-write of a session runs under `withSessionLock` (`lib/session/lock.ts`) and re-reads the session inside it. The lock is not reentrant: code that already holds it (like `checkAndRepopulateQueue` inside playback paths) must not take it again
 
 ### Voting System (`app/api/vote/`)
 
@@ -282,7 +285,7 @@ const result = await spotifyRateLimiter.execute(() =>
 ### Queue not regenerating
 - Check logs: `[QueueRegen]`
 - Verify session has profile (analyzeUserTaste may fail)
-- Check for regeneration locks via getRegenerationStatus
+- Regeneration runs under the per-session lock (`lib/session/lock.ts`)
 
 ### Spotify API errors
 - Rate limiting: spotifyRateLimiter handles 429s automatically

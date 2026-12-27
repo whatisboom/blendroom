@@ -60,6 +60,7 @@ export interface Session {
   activeDeviceType?: string;       // Type of active device (Computer, Smartphone, Speaker, etc.)
   playbackOwner?: PlaybackOwner;
   nowPlaying?: NowPlaying;
+  deviceUpcoming?: string[];      // Track ids the device will play after nowPlaying, always a prefix of the queue
 }
 
 export interface CreateSessionInput {
@@ -78,4 +79,4 @@ export interface UpdateSessionSettingsInput {
 }
 
 /** What participants' browsers receive: taste data and playback credentials stay on the server */
-export type ClientSession = Omit<Session, "profile" | "playbackOwner">;
+export type ClientSession = Omit<Session, "profile" | "playbackOwner" | "deviceUpcoming">;

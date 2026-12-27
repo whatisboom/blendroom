@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { authorizePlayback, playbackErrorResponse } from "@/lib/playback/request";
-import { withSessionLock } from "@/lib/playback/lock";
+import { withSessionLock } from "@/lib/session/lock";
 import { skipCurrentTrack } from "@/lib/utils/playback";
 import { z } from "zod";
 

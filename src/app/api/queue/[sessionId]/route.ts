@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
+import { toClientQueue } from "@/lib/session/client-session";
 import { SessionService } from "@/lib/services/session.service";
 
 /**
@@ -44,7 +45,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ queue: targetSession.queue });
+    return NextResponse.json({ queue: toClientQueue(targetSession.queue) });
   } catch (error) {
     console.error("Error getting queue:", error);
     return NextResponse.json(

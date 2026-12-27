@@ -26,6 +26,7 @@ vi.mock('@/lib/session', async (importOriginal) => {
 vi.mock('@/lib/services/spotify.service');
 vi.mock('@/lib/websocket/server', () => ({ broadcastToSession: vi.fn() }));
 vi.mock('@/lib/queue-auto-repopulate', () => ({ checkAndRepopulateQueue: vi.fn() }));
+vi.mock('@/lib/playback/monitor', () => ({ ensurePlaybackMonitor: vi.fn(), stopPlaybackMonitor: vi.fn() }));
 
 const HOST = 'host';
 const GUEST = 'guest';
@@ -46,6 +47,7 @@ async function saveSession(overrides?: Partial<Session>): Promise<Session> {
       createMockParticipant({ userId: GUEST }),
     ],
     activeDeviceId: 'tv',
+    activeDeviceName: 'TV',
     playbackOwner: { userId: HOST, accessToken: 'owner-token', refreshToken: 'rt', expiresAt: Date.now() + 3_600_000 },
     queue: createMockQueue(['b', 'c', 'd']),
     nowPlaying: { trackId: 'a', startedAt: Date.now() - 60_000 },
@@ -95,6 +97,19 @@ describe('GET /api/playback/state', () => {
     expect(response.status).toBe(200);
     expect(data.state.item.id).toBe('a');
     expect(tokensUsed()).toEqual(['owner-token']);
+  });
+
+  it('hides what the owner plays on their other devices', async () => {
+    const session = await saveSession();
+    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
+      ...playbackState('podcast', true),
+      device: createMockSpotifyDevice({ id: 'phone', name: 'Phone' }),
+    });
+    signIn(GUEST);
+
+    const response = await StateGET(new NextRequest(`https://dev.local:3000/api/playback/state?sessionId=${session.id}`));
+
+    expect((await response.json()).state).toBeNull();
   });
 
   it('returns no state before a device is connected', async () => {
@@ -257,6 +272,7 @@ describe('POST /api/playback/play-from-queue', () => {
 describe('POST /api/playback/track-change', () => {
   it('advances the queue once however many participants report the change', async () => {
     const session = await saveSession();
+    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue(playbackState('b', true));
 
     signIn(GUEST);
     const first = await TrackChangePOST(post('/api/playback/track-change', { sessionId: session.id, trackId: 'b' }));
@@ -266,6 +282,17 @@ describe('POST /api/playback/track-change', () => {
     expect((await first.json()).outcome).toBe('advanced');
     expect((await second.json()).outcome).toBe('ignored');
     expect((await getStore().get(session.id))?.queue.map((item) => item.track.id)).toEqual(['c', 'd']);
+  });
+
+  it('ignores a guest claiming the track changed when the device says otherwise', async () => {
+    const session = await saveSession();
+    signIn(GUEST);
+
+    const response = await TrackChangePOST(post('/api/playback/track-change', { sessionId: session.id, trackId: 'made-up' }));
+
+    expect((await response.json()).outcome).toBe('ignored');
+    expect(SpotifyService.prototype.play).not.toHaveBeenCalled();
+    expect((await getStore().get(session.id))?.queue).toHaveLength(3);
   });
 });
 

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
+import { withSessionLock } from "@/lib/session/lock";
+import { toClientQueue } from "@/lib/session/client-session";
 import { SessionService } from "@/lib/services/session.service";
 import { SpotifyService } from "@/lib/services/spotify.service";
 import { broadcastToSession } from "@/lib/websocket/server";
@@ -48,60 +50,62 @@ export async function POST(
 
     const { trackId } = validation.data;
 
-    // Get session
-    const store = getStore();
-    const sessionService = new SessionService(store, session.accessToken);
-    const targetSession = await sessionService.getSession(sessionId);
+    return await withSessionLock(sessionId, async () => {
+      // Get session
+      const store = getStore();
+      const sessionService = new SessionService(store, session.accessToken);
+      const targetSession = await sessionService.getSession(sessionId);
 
-    if (!targetSession) {
-      return NextResponse.json(
-        { error: "Session not found" },
-        { status: 404 }
-      );
-    }
+      if (!targetSession) {
+        return NextResponse.json(
+          { error: "Session not found" },
+          { status: 404 }
+        );
+      }
 
-    if (!sessionService.isParticipant(targetSession, session.user.id)) {
-      return NextResponse.json(
-        { error: "Not a participant of this session" },
-        { status: 403 }
-      );
-    }
+      if (!sessionService.isParticipant(targetSession, session.user.id)) {
+        return NextResponse.json(
+          { error: "Not a participant of this session" },
+          { status: 403 }
+        );
+      }
 
-    const spotifyService = new SpotifyService(session.accessToken);
-    const track = await spotifyService.getTrack(trackId);
+      const spotifyService = new SpotifyService(session.accessToken);
+      const track = await spotifyService.getTrack(trackId);
 
-    if (!track) {
-      return NextResponse.json(
-        { error: "Track not found" },
-        { status: 404 }
-      );
-    }
+      if (!track) {
+        return NextResponse.json(
+          { error: "Track not found" },
+          { status: 404 }
+        );
+      }
 
-    if (!sessionService.isDJ(targetSession, session.user.id)) {
-      return suggestTrack(targetSession, session.user.id, toTrack(track), store);
-    }
+      if (!sessionService.isDJ(targetSession, session.user.id)) {
+        return suggestTrack(targetSession, session.user.id, toTrack(track), store);
+      }
 
-    const queueItem: QueueItem = {
-      track: toTrack(track),
-      position: targetSession.queue.length,
-      addedBy: session.user.id,
-      addedAt: Date.now(),
-      isStable: false,
-      sourceUserIds: [session.user.id],
-    };
+      const queueItem: QueueItem = {
+        track: toTrack(track),
+        position: targetSession.queue.length,
+        addedBy: session.user.id,
+        addedAt: Date.now(),
+        isStable: false,
+        sourceUserIds: [session.user.id],
+      };
 
-    // Add to queue
-    targetSession.queue.push(queueItem);
-    targetSession.updatedAt = Date.now();
+      // Add to queue
+      targetSession.queue.push(queueItem);
+      targetSession.updatedAt = Date.now();
 
-    await store.set(sessionId, targetSession);
+      await store.set(sessionId, targetSession);
 
-    // Broadcast queue update to all session participants
-    broadcastToSession(sessionId, "queue_updated", targetSession.queue);
+      // Broadcast queue update to all session participants
+      broadcastToSession(sessionId, "queue_updated", toClientQueue(targetSession.queue));
 
-    return NextResponse.json({
-      queue: targetSession.queue,
-      added: queueItem,
+      return NextResponse.json({
+        queue: toClientQueue(targetSession.queue),
+        added: toClientQueue([queueItem])[0],
+      });
     });
   } catch (error) {
     console.error("Error adding track to queue:", error);

@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
+import { withSessionLock } from "@/lib/session/lock";
 import { getSessionPlaybackState } from "@/lib/playback/state";
+import { ensurePlaybackMonitor } from "@/lib/playback/monitor";
 import { playbackErrorResponse } from "@/lib/playback/request";
+import { isSessionDevice } from "@/lib/utils/playback";
 
 /**
  * GET /api/playback/state?sessionId=
@@ -22,17 +25,27 @@ export async function GET(req: NextRequest) {
     }
 
     const store = getStore();
-    const targetSession = await store.get(sessionId);
-    if (!targetSession) {
-      return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    }
+    const userId = session.user.id;
 
-    if (!targetSession.participants.some((p) => p.userId === session.user.id)) {
-      return NextResponse.json({ error: "Not a participant of this session" }, { status: 403 });
-    }
+    return await withSessionLock(sessionId, async () => {
+      const targetSession = await store.get(sessionId);
+      if (!targetSession) {
+        return NextResponse.json({ error: "Session not found" }, { status: 404 });
+      }
 
-    const state = await getSessionPlaybackState(targetSession, store);
-    return NextResponse.json({ state });
+      if (!targetSession.participants.some((p) => p.userId === userId)) {
+        return NextResponse.json({ error: "Not a participant of this session" }, { status: 403 });
+      }
+
+      if (!targetSession.playbackOwner) {
+        return NextResponse.json({ state: null });
+      }
+      ensurePlaybackMonitor(sessionId, store);
+
+      const state = await getSessionPlaybackState(targetSession, store);
+      const onSessionDevice = state !== null && isSessionDevice(targetSession, state);
+      return NextResponse.json({ state: onSessionDevice ? state : null });
+    });
   } catch (error) {
     return playbackErrorResponse(error, "Playback State");
   }

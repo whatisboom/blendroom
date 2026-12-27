@@ -5,6 +5,8 @@ import { logErrorDetails } from "../utils/api-error-handler";
 import { nanoid } from "nanoid";
 import { TasteAnalysisService, buildSessionProfile } from "./taste-analysis.service";
 import { QueueGenerationService } from "./queue-generation.service";
+import { withSessionLock } from "../session/lock";
+import { toClientQueue } from "../session/client-session";
 
 interface ParticipantOptions {
   shareTaste?: boolean;
@@ -114,43 +116,51 @@ export class SessionService {
       ? await this.readTasteProfile(userId)
       : undefined;
 
-    // Re-read so changes made while Spotify answered are not overwritten
-    const session = (await this.store.get(found.id)) ?? found;
-
-    const existingParticipant = session.participants.find(
-      (p) => p.userId === userId
-    );
-
-    if (existingParticipant) {
-      existingParticipant.sharesTaste = tasteProfile !== undefined;
-    } else {
-      session.participants.push({
-        userId,
-        name: userName,
-        joinedAt: Date.now(),
-        isHost: false,
-        isDJ: false,
-        sharesTaste: tasteProfile !== undefined,
-      });
-      session.lastParticipantChange = Date.now();
-
-      if (session.settings.voteToSkip) {
-        session.settings.skipThreshold = Math.ceil(
-          session.participants.length / 2
-        );
+    return withSessionLock(found.id, async () => {
+      const session = await this.store.get(found.id);
+      if (!session) {
+        throw new Error("Session not found");
       }
-    }
 
-    setTasteProfile(session, userId, tasteProfile);
-    session.updatedAt = Date.now();
+      const existingParticipant = session.participants.find(
+        (p) => p.userId === userId
+      );
 
-    await this.store.set(session.id, session);
+      if (existingParticipant) {
+        existingParticipant.sharesTaste = tasteProfile !== undefined;
+      } else {
+        session.participants.push({
+          userId,
+          name: userName,
+          joinedAt: Date.now(),
+          isHost: false,
+          isDJ: false,
+          sharesTaste: tasteProfile !== undefined,
+        });
+        session.lastParticipantChange = Date.now();
 
-    return session;
+        if (session.settings.voteToSkip) {
+          session.settings.skipThreshold = Math.ceil(
+            session.participants.length / 2
+          );
+        }
+      }
+
+      setTasteProfile(session, userId, tasteProfile);
+      session.updatedAt = Date.now();
+
+      await this.store.set(session.id, session);
+
+      return session;
+    });
   }
 
   /** Also deletes the participant's taste data, suggestions, votes and playback credentials */
   async leaveSession(sessionId: string, userId: string): Promise<void> {
+    return withSessionLock(sessionId, () => this.leaveSessionLocked(sessionId, userId));
+  }
+
+  private async leaveSessionLocked(sessionId: string, userId: string): Promise<void> {
     const session = await this.store.get(sessionId);
 
     if (!session) {
@@ -171,12 +181,9 @@ export class SessionService {
     pruneLikedTracks(session);
     setTasteProfile(session, userId, undefined);
 
-    if (session.playbackOwner?.userId === userId) {
-      session.playbackOwner = undefined;
-      session.nowPlaying = undefined;
-      session.activeDeviceId = undefined;
-      session.activeDeviceName = undefined;
-      session.activeDeviceType = undefined;
+    clearPlaybackOwnerIf(session, userId);
+    for (const item of session.queue) {
+      item.sourceUserIds = item.sourceUserIds?.filter((id) => id !== userId);
     }
 
     session.updatedAt = Date.now();
@@ -227,6 +234,10 @@ export class SessionService {
    * Delete a session (host only)
    */
   async deleteSession(sessionId: string, userId: string): Promise<void> {
+    return withSessionLock(sessionId, () => this.deleteSessionLocked(sessionId, userId));
+  }
+
+  private async deleteSessionLocked(sessionId: string, userId: string): Promise<void> {
     const session = await this.store.get(sessionId);
 
     if (!session) {
@@ -244,6 +255,14 @@ export class SessionService {
    * Update session settings (host only)
    */
   async updateSettings(
+    sessionId: string,
+    userId: string,
+    settings: Partial<SessionSettings>
+  ): Promise<Session> {
+    return withSessionLock(sessionId, () => this.updateSettingsLocked(sessionId, userId, settings));
+  }
+
+  private async updateSettingsLocked(
     sessionId: string,
     userId: string,
     settings: Partial<SessionSettings>
@@ -274,6 +293,16 @@ export class SessionService {
    * Add or remove DJ privileges (host only)
    */
   async manageDJ(
+    sessionId: string,
+    hostId: string,
+    targetUserId: string,
+    action: "add" | "remove"
+  ): Promise<Session> {
+    return withSessionLock(sessionId, () => this.manageDJLocked(sessionId, hostId, targetUserId, action));
+  }
+
+  /** A DJ who loses DJ rights also stops being the playback account */
+  private async manageDJLocked(
     sessionId: string,
     hostId: string,
     targetUserId: string,
@@ -311,6 +340,7 @@ export class SessionService {
     } else {
       session.djs = session.djs.filter((id) => id !== targetUserId);
       participant.isDJ = false;
+      clearPlaybackOwnerIf(session, targetUserId);
     }
 
     session.updatedAt = Date.now();
@@ -397,27 +427,33 @@ export class SessionService {
         ? await this.readTasteProfile(host.userId)
         : undefined;
 
-      const session = await this.store.get(sessionId);
+      const session = await withSessionLock(sessionId, async () => {
+        const current = await this.store.get(sessionId);
+        if (!current) {
+          return null;
+        }
+
+        const storedHost = current.participants.find((p) => p.userId === host.userId);
+        if (storedHost) {
+          storedHost.sharesTaste = tasteProfile !== undefined;
+          setTasteProfile(current, host.userId, tasteProfile);
+        } else if (!current.profile) {
+          current.profile = buildSessionProfile([]);
+        }
+
+        current.queue = this.queueGenerationService.regenerateQueue(current);
+        current.updatedAt = Date.now();
+        await this.store.set(sessionId, current);
+        return current;
+      });
       if (!session) {
         return;
       }
-
-      const storedHost = session.participants.find((p) => p.userId === host.userId);
-      if (storedHost) {
-        storedHost.sharesTaste = tasteProfile !== undefined;
-        setTasteProfile(session, host.userId, tasteProfile);
-      } else if (!session.profile) {
-        session.profile = buildSessionProfile([]);
-      }
-
-      session.queue = this.queueGenerationService.regenerateQueue(session);
-      session.updatedAt = Date.now();
-      await this.store.set(sessionId, session);
       console.log(`[SessionInit] Generated initial queue with ${session.queue.length} tracks for session ${sessionId}`);
 
       const { broadcastToSession } = await import("../websocket/server");
       const { WS_EVENTS } = await import("../websocket/events");
-      broadcastToSession(sessionId, WS_EVENTS.QUEUE_UPDATED, session.queue);
+      broadcastToSession(sessionId, WS_EVENTS.QUEUE_UPDATED, toClientQueue(session.queue));
     } catch (error) {
       logErrorDetails("SessionInit", error);
       // Session remains valid without queue - user can generate manually
@@ -442,4 +478,15 @@ export function setTasteProfile(
 export function pruneLikedTracks(session: Session): void {
   const likedIds = new Set(session.votes.like.map((v) => v.trackId));
   session.likedTracks = session.likedTracks.filter((t) => likedIds.has(t.id));
+}
+
+/** Deletes the playback account's tokens and the device it controlled */
+export function clearPlaybackOwnerIf(session: Session, userId: string): void {
+  if (session.playbackOwner?.userId !== userId) return;
+  session.playbackOwner = undefined;
+  session.nowPlaying = undefined;
+  session.deviceUpcoming = undefined;
+  session.activeDeviceId = undefined;
+  session.activeDeviceName = undefined;
+  session.activeDeviceType = undefined;
 }

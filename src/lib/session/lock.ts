@@ -1,6 +1,6 @@
 const tails = new Map<string, Promise<void>>();
 
-/** Serializes queue changes per session so concurrent track-change reports advance the queue once */
+/** Every read-modify-write of a session runs under this, or a slow writer saves a stale copy over newer changes */
 export async function withSessionLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
   const previous = tails.get(sessionId) ?? Promise.resolve();
   let release: () => void = () => {};

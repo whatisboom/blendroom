@@ -18,7 +18,10 @@ export async function getPlaybackAccessToken(
   session.playbackOwner = { userId: owner.userId, ...refreshed };
 
   const latest = await store.get(session.id);
-  if (latest) {
+  const stillOwner =
+    latest?.playbackOwner?.userId === owner.userId &&
+    latest.playbackOwner.refreshToken === owner.refreshToken;
+  if (latest && stillOwner) {
     latest.playbackOwner = session.playbackOwner;
     await store.set(session.id, latest);
   }

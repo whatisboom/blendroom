@@ -4,9 +4,10 @@ import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SpotifyService } from "@/lib/services/spotify.service";
 import { authorizePlayback, playbackErrorResponse } from "@/lib/playback/request";
-import { withSessionLock } from "@/lib/playback/lock";
+import { withSessionLock } from "@/lib/session/lock";
 import { getSessionPlaybackState, invalidatePlaybackState } from "@/lib/playback/state";
-import { broadcastPlayback, playQueueFrom } from "@/lib/utils/playback";
+import { broadcastPlayback, isSessionDevice, playQueueFrom } from "@/lib/utils/playback";
+import { ensurePlaybackMonitor } from "@/lib/playback/monitor";
 import { z } from "zod";
 
 const playSchema = z.object({
@@ -45,8 +46,13 @@ export async function POST(req: NextRequest) {
       if (targetSession.nowPlaying) {
         invalidatePlaybackState(sessionId);
         const state = await getSessionPlaybackState(targetSession, store);
-        if (state?.item?.id === targetSession.nowPlaying.trackId && !state.is_playing) {
-          await new SpotifyService(accessToken).play(targetSession.activeDeviceId);
+        const onCurrentTrack =
+          state?.item?.id === targetSession.nowPlaying.trackId && isSessionDevice(targetSession, state);
+        if (state && onCurrentTrack) {
+          if (!state.is_playing) {
+            await new SpotifyService(accessToken).play(targetSession.activeDeviceId);
+          }
+          ensurePlaybackMonitor(sessionId, store);
           await broadcastPlayback(sessionId, store);
           return NextResponse.json({ success: true, resumed: true });
         }
@@ -57,6 +63,7 @@ export async function POST(req: NextRequest) {
       }
 
       await playQueueFrom(targetSession, store, accessToken, 0);
+      ensurePlaybackMonitor(sessionId, store);
       return NextResponse.json({ success: true, resumed: false });
     });
   } catch (error) {
