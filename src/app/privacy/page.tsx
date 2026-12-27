@@ -1,0 +1,116 @@
+import type { Metadata } from "next";
+import { SESSION_TTL_SECONDS } from "@/lib/constants";
+import { formatDuration } from "@/lib/utils/format-duration";
+import { DisconnectButton, SPOTIFY_APPS_URL } from "@/components/account/DisconnectButton";
+
+// Operator details come from runtime env, which the Docker build never sees
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Privacy - blendroom" };
+
+const LAST_UPDATED = "December 27, 2026";
+
+export default function PrivacyPage() {
+  const operator = process.env.PRIVACY_OPERATOR_NAME ?? "";
+  const contact = process.env.PRIVACY_CONTACT_EMAIL ?? "";
+
+  return (
+    <main className="max-w-2xl mx-auto p-8 space-y-8 text-gray-300">
+      <h1 className="text-3xl font-bold text-white">Privacy</h1>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">Who runs this</h2>
+        <p>
+          This blendroom server is run by {operator}. blendroom is self-hosted software, so{" "}
+          {operator} runs this copy and holds the data described here. The people who wrote
+          blendroom never see it.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">What blendroom gets from Spotify</h2>
+        <p>
+          When you sign in with Spotify, blendroom receives your Spotify user ID, display name and
+          profile picture. It asks Spotify for these permissions:
+        </p>
+        <ul className="list-disc pl-6 space-y-1">
+          <li>
+            Your top tracks and artists. They are read only if you choose to share your taste when
+            you create or join a session.
+          </li>
+          <li>Your playback state and current track, to show what is playing in the session.</li>
+          <li>
+            Control of playback, used only on the device the session&apos;s DJ connects, with that
+            DJ&apos;s account.
+          </li>
+        </ul>
+        <p>
+          blendroom never asks for your email address and does not read your listening history
+          beyond your top tracks and artists.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">What blendroom keeps, and where</h2>
+        <ul className="list-disc pl-6 space-y-1">
+          <li>In your browser: an encrypted sign-in cookie holding your Spotify access tokens.</li>
+          <li>
+            On {operator}&apos;s server, attached to the session you are in: your name and picture,
+            your top tracks and artists if you shared them, the tracks you suggest and like, and your
+            skip votes. If you are the DJ who connected the session&apos;s device, your Spotify
+            access tokens are kept there too, so the session can control playback.
+          </li>
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">Who sees it</h2>
+        <p>
+          Other people in your session see your name, your picture, and the tracks you suggest and
+          like. They never see your top tracks and artists or your tokens. Apart from the requests
+          it makes to Spotify, blendroom sends none of this anywhere: there is no analytics and no
+          advertising.
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">When it is deleted</h2>
+        <ul className="list-disc pl-6 space-y-1">
+          <li>When you leave the session.</li>
+          <li>When the host ends the session.</li>
+          <li>
+            Automatically after {formatDuration(SESSION_TTL_SECONDS)} without any activity in the
+            session.
+          </li>
+          <li>Right away, in every session you are in, when you press Disconnect below.</li>
+        </ul>
+        <p>Signing out removes the sign-in cookie from your browser.</p>
+      </section>
+
+      <section id="disconnect" className="space-y-3">
+        <h2 className="text-xl font-semibold text-white">Disconnect</h2>
+        <p>
+          Disconnect removes you from every session you are in, deletes everything listed above, and
+          signs you out. To also remove blendroom&apos;s permission from your Spotify account, open{" "}
+          <a href={SPOTIFY_APPS_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+            spotify.com/account/apps
+          </a>
+          .
+        </p>
+        <DisconnectButton />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold text-white">Contact</h2>
+        <p>
+          Questions or deletion requests:{" "}
+          <a href={`mailto:${contact}`} className="underline hover:text-white">
+            {contact}
+          </a>
+        </p>
+      </section>
+
+      <p className="text-sm text-gray-500">Last updated {LAST_UPDATED}</p>
+    </main>
+  );
+}

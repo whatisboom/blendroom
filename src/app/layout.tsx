@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -18,7 +19,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={inter.className}>
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <footer className="py-6 text-center text-sm text-gray-500">
+            <Link href="/privacy" className="underline hover:text-gray-300">
+              Privacy
+            </Link>
+          </footer>
+        </Providers>
       </body>
     </html>
   );

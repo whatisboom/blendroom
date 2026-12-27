@@ -1,6 +1,7 @@
 "use client";
 
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 
 export default function LoginPage() {
   return (
@@ -27,6 +28,13 @@ export default function LoginPage() {
 
         <p className="text-sm text-gray-500 mt-4">
           You need a Spotify account to use this app. Premium account required for playback features.
+        </p>
+        <p className="text-sm text-gray-500">
+          See what blendroom stores in the{" "}
+          <Link href="/privacy" className="underline hover:text-gray-300">
+            privacy policy
+          </Link>
+          .
         </p>
       </div>
     </main>
