@@ -89,20 +89,30 @@ This starts the custom server with:
 
 Open [https://dev.local:3000](https://dev.local:3000) in your browser (accept the self-signed certificate warning).
 
-## Docker Setup (Optional)
+## Run It on Your Home Network (Docker)
 
-### With Docker Compose (includes Redis)
+Guests open the app on their phones, so it needs an HTTPS address every phone can resolve, with a certificate the phones trust. That address must match the redirect URI in the Spotify Dashboard exactly.
 
-```bash
-docker-compose up --build
-```
+1. Pick a hostname for the machine running Docker.
+   - Easiest for guests: a domain you own with a DNS record pointing at the machine's LAN IP (for example `blendroom.example.com` to `192.168.1.50`), plus a Let's Encrypt certificate issued with a DNS challenge (`certbot certonly --manual --preferred-challenges dns -d blendroom.example.com`). Phones trust it with no setup.
+   - Without a domain: a local DNS name from your router and a certificate from [mkcert](https://github.com/FiloSottile/mkcert). Every guest phone then has to install and trust the mkcert root CA.
+2. Save the certificate chain as `certificates/cert.pem` and the private key as `certificates/key.pem`.
+3. Fill in `.env` from `.env.example`:
+   ```env
+   NEXTAUTH_URL=https://blendroom.example.com:3000
+   APP_HOSTNAME=blendroom.example.com
+   NEXTAUTH_SECRET=<output of: openssl rand -base64 32>
+   SPOTIFY_CLIENT_ID=...
+   SPOTIFY_CLIENT_SECRET=...
+   ```
+4. In the Spotify Developer Dashboard, add the redirect URI `https://blendroom.example.com:3000/api/auth/callback/spotify`, and add each guest's Spotify account under User Management (the Personal tier allows the owner plus 5 users; the owner needs Premium).
+5. Start it:
+   ```bash
+   docker compose up -d --build
+   ```
+6. Open Spotify on the TV or stereo, then in blendroom create a session and connect that device. Playback, "now playing" and skip votes all run on the account of the DJ who connected it.
 
-### Single Container (memory-only)
-
-```bash
-docker build -t spotify-collab .
-docker run -p 3000:3000 --env-file .env spotify-collab
-```
+Compose runs Redis next to the app, bound to localhost only. Sessions, including taste data and the playback owner's Spotify tokens, are deleted when the session ends or after 24 hours without activity.
 
 ## Project Structure
 

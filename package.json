@@ -6,7 +6,7 @@
     "dev": "tsx server.ts",
     "dev:certs": "next dev --experimental-https",
     "build": "next build",
-    "start": "next start",
+    "start": "NODE_ENV=production tsx server.ts",
     "lint": "next lint",
     "test": "vitest",
     "test:unit": "vitest run tests/unit",
@@ -19,6 +19,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@next/env": "15.5.5",
     "ioredis": "^5.4.2",
     "logrocket": "^10.1.0",
     "lucide-react": "^0.545.0",
@@ -31,6 +32,7 @@
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1",
     "spotify-web-api-node": "^5.0.2",
+    "tsx": "^4.20.6",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
   },
@@ -60,7 +62,6 @@
     "nock": "^14.0.10",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "tsx": "^4.20.6",
     "typescript": "^5.7.2",
     "vitest": "^3.2.4"
   }
