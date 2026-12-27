@@ -19,7 +19,6 @@ vi.mock('@/lib/queue-background-regen', () => ({
   triggerBackgroundRegeneration: vi.fn(),
   cancelPendingRegeneration: vi.fn(),
 }));
-vi.mock('@/lib/playback/monitor', () => ({ ensurePlaybackMonitor: vi.fn(), stopPlaybackMonitor: vi.fn() }));
 
 const ME = 'me';
 const OTHER = 'other';
