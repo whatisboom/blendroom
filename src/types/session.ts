@@ -20,6 +20,19 @@ export interface SuggestedTrack {
   suggestedAt: number;
 }
 
+/** Spotify credentials of the DJ who connected the playback device; server-only */
+export interface PlaybackOwner {
+  userId: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}
+
+export interface NowPlaying {
+  trackId: string;
+  startedAt: number;
+}
+
 export interface SessionProfile {
   commonArtists: string[];         // Artist IDs
   commonGenres: string[];
@@ -45,6 +58,8 @@ export interface Session {
   activeDeviceId?: string;         // For device playback mode
   activeDeviceName?: string;       // Display name of active device
   activeDeviceType?: string;       // Type of active device (Computer, Smartphone, Speaker, etc.)
+  playbackOwner?: PlaybackOwner;
+  nowPlaying?: NowPlaying;
 }
 
 export interface CreateSessionInput {
@@ -62,5 +77,5 @@ export interface UpdateSessionSettingsInput {
   settings: Partial<SessionSettings>;
 }
 
-/** What participants' browsers receive: other people's taste data stays on the server */
-export type ClientSession = Omit<Session, 'profile'>;
+/** What participants' browsers receive: taste data and playback credentials stay on the server */
+export type ClientSession = Omit<Session, "profile" | "playbackOwner">;

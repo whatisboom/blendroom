@@ -94,7 +94,7 @@ export default function SessionPage({
       if (!session?.activeDeviceId) return;
 
       try {
-        const response = await fetch("/api/playback/state");
+        const response = await fetch(`/api/playback/state?sessionId=${encodeURIComponent(resolvedParams.id)}`);
         if (!response.ok) return;
 
         const data = await response.json();
@@ -221,7 +221,7 @@ export default function SessionPage({
 
     const fetchPlaybackState = async () => {
       try {
-        const response = await fetch("/api/playback/state");
+        const response = await fetch(`/api/playback/state?sessionId=${encodeURIComponent(resolvedParams.id)}`);
 
         if (!response.ok) {
           return;

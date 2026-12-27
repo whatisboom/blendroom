@@ -1,6 +1,7 @@
 import { type NextAuthOptions } from "next-auth";
 import { type JWT } from "next-auth/jwt";
 import SpotifyProvider from "next-auth/providers/spotify";
+import { refreshSpotifyToken } from "@/lib/spotify/token";
 
 /**
  * Spotify scopes needed for the app:
@@ -75,40 +76,19 @@ export const authOptions: NextAuthOptions = {
   },
 };
 
-/**
- * Refresh the Spotify access token
- */
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
-    if (typeof token.refreshToken !== 'string') {
-      throw new Error('No refresh token available');
+    if (typeof token.refreshToken !== "string") {
+      throw new Error("No refresh token available");
     }
 
-    const response = await fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: `Basic ${Buffer.from(
-          `${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`
-        ).toString("base64")}`,
-      },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: token.refreshToken,
-      }),
-    });
-
-    const refreshedTokens = await response.json();
-
-    if (!response.ok) {
-      throw refreshedTokens;
-    }
+    const refreshed = await refreshSpotifyToken(token.refreshToken);
 
     return {
       ...token,
-      accessToken: refreshedTokens.access_token,
-      accessTokenExpires: Date.now() + refreshedTokens.expires_in * 1000,
-      refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
+      accessToken: refreshed.accessToken,
+      accessTokenExpires: refreshed.expiresAt,
+      refreshToken: refreshed.refreshToken,
     };
   } catch (error) {
     console.error("Error refreshing access token:", error);

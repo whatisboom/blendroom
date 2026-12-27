@@ -93,6 +93,27 @@ describe('SessionService - taste data and consent', () => {
     expect(after?.likedTracks.map((t) => t.id)).toEqual(['shared-like']);
   });
 
+  it('deletes the playback credentials and device when their owner leaves', async () => {
+    serviceMocks.analyzeUserTaste.mockImplementation(async (userId: string) => profileFor(userId));
+    const service = getService();
+    const store = getStore();
+    const session = await service.createSession('host', 'Host');
+    await service.joinSession(session.code, 'guest', 'Guest');
+
+    const stored = await store.get(session.id);
+    stored!.playbackOwner = { userId: 'host', accessToken: 'at', refreshToken: 'rt', expiresAt: 1 };
+    stored!.activeDeviceId = 'tv';
+    stored!.nowPlaying = { trackId: 't1', startedAt: 1 };
+    await store.set(session.id, stored!);
+
+    await service.leaveSession(session.id, 'host');
+    const after = await store.get(session.id);
+
+    expect(after?.playbackOwner).toBeUndefined();
+    expect(after?.activeDeviceId).toBeUndefined();
+    expect(after?.nowPlaying).toBeUndefined();
+  });
+
   it('reads the host\u2019s taste in the background when the host consents', async () => {
     serviceMocks.analyzeUserTaste.mockResolvedValue(profileFor('host'));
     const service = getService();

@@ -149,7 +149,7 @@ export class SessionService {
     return session;
   }
 
-  /** Also deletes the participant's taste data, suggestions and votes */
+  /** Also deletes the participant's taste data, suggestions, votes and playback credentials */
   async leaveSession(sessionId: string, userId: string): Promise<void> {
     const session = await this.store.get(sessionId);
 
@@ -170,6 +170,14 @@ export class SessionService {
     session.suggestedTracks = session.suggestedTracks.filter((s) => s.userId !== userId);
     pruneLikedTracks(session);
     setTasteProfile(session, userId, undefined);
+
+    if (session.playbackOwner?.userId === userId) {
+      session.playbackOwner = undefined;
+      session.nowPlaying = undefined;
+      session.activeDeviceId = undefined;
+      session.activeDeviceName = undefined;
+      session.activeDeviceType = undefined;
+    }
 
     session.updatedAt = Date.now();
     session.lastParticipantChange = Date.now();

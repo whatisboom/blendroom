@@ -1,41 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
-import { SpotifyService } from "@/lib/services/spotify.service";
+import { getStore } from "@/lib/session";
+import { getSessionPlaybackState } from "@/lib/playback/state";
+import { playbackErrorResponse } from "@/lib/playback/request";
 
 /**
- * GET /api/playback/state
- * Get current playback state
+ * GET /api/playback/state?sessionId=
+ * What the session's device is playing, read with the device owner's account
  */
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
-    // Check authentication
     const session = await getServerSession(authOptions);
     if (!session || !session.accessToken) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get playback state
-    const spotifyService = new SpotifyService(session.accessToken);
-    const state = await spotifyService.getPlaybackState();
+    const sessionId = req.nextUrl.searchParams.get("sessionId");
+    if (!sessionId) {
+      return NextResponse.json({ error: "sessionId is required" }, { status: 400 });
+    }
 
+    const store = getStore();
+    const targetSession = await store.get(sessionId);
+    if (!targetSession) {
+      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    if (!targetSession.participants.some((p) => p.userId === session.user.id)) {
+      return NextResponse.json({ error: "Not a participant of this session" }, { status: 403 });
+    }
+
+    const state = await getSessionPlaybackState(targetSession, store);
     return NextResponse.json({ state });
   } catch (error) {
-    console.error("Error getting playback state:", error);
-
-    if (error instanceof Error) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return playbackErrorResponse(error, "Playback State");
   }
 }

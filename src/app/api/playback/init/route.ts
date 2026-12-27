@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
 import { SpotifyService } from "@/lib/services/spotify.service";
+import { invalidatePlaybackState } from "@/lib/playback/state";
 import { z } from "zod";
 
 const initSchema = z.object({
@@ -13,7 +15,7 @@ const initSchema = z.object({
 
 /**
  * POST /api/playback/init
- * Initialize playback for a session (host/DJ only)
+ * Initialize playback for a session (host/DJ only); the DJ who picks the device becomes the account every playback call uses
  * - If deviceId is provided: sets the active device for the session
  * - If deviceId is not provided: returns list of available devices
  */
@@ -95,11 +97,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Update session with active device
+    const jwt = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+    if (!jwt || typeof jwt.refreshToken !== "string") {
+      return NextResponse.json(
+        { error: "Sign in again to connect a playback device" },
+        { status: 401 }
+      );
+    }
+
+    const expiresAt =
+      jwt.accessToken === session.accessToken && typeof jwt.accessTokenExpires === "number"
+        ? jwt.accessTokenExpires
+        : 0;
+    targetSession.playbackOwner = {
+      userId: session.user.id,
+      accessToken: session.accessToken,
+      refreshToken: jwt.refreshToken,
+      expiresAt,
+    };
+    targetSession.nowPlaying = undefined;
     targetSession.activeDeviceId = selectedDevice.id;
     targetSession.activeDeviceName = selectedDevice.name;
     targetSession.activeDeviceType = selectedDevice.type;
     await store.set(sessionId, targetSession);
+    invalidatePlaybackState(sessionId);
 
     return NextResponse.json({
       success: true,

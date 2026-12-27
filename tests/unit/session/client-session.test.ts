@@ -18,3 +18,14 @@ describe('toClientSession', () => {
     expect(session.profile).toBeDefined();
   });
 });
+
+describe('toClientSession playback credentials', () => {
+  it('never sends the device owner\u2019s Spotify tokens to participants', () => {
+    const session = createMockSession({
+      playbackOwner: { userId: 'u1', accessToken: 'at', refreshToken: 'rt', expiresAt: 1 },
+    });
+
+    expect(toClientSession(session)).not.toHaveProperty('playbackOwner');
+    expect(session.playbackOwner).toBeDefined();
+  });
+});
