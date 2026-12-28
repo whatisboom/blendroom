@@ -6,6 +6,7 @@ import { SessionService } from "@/lib/services/session.service";
 import { leaveAndNotify } from "@/lib/services/leave-and-notify";
 import { createErrorResponse } from "@/lib/utils/api-error-handler";
 import type { Session } from "@/types";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * POST /api/account/disconnect
@@ -32,7 +33,7 @@ export async function POST() {
       try {
         await store.unindexUser(session.id, userId);
       } catch (error) {
-        console.error("[Disconnect] Failed to unindex user:", error instanceof Error ? error.message : error);
+        console.error("[Disconnect] Failed to unindex user:", errorDetails(error));
       }
     }
 
@@ -49,7 +50,7 @@ export async function POST() {
     if (failures.length > 0) {
       console.error(
         "[Disconnect] Failed to leave sessions:",
-        failures.map((failure) => (failure instanceof Error ? failure.message : failure))
+        failures.map((failure) => errorDetails(failure))
       );
       return NextResponse.json(
         { error: "Could not remove you from every session. Try again." },

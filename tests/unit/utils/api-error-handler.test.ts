@@ -154,7 +154,7 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Test Context', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', error);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', { message: 'Unauthorized', statusCode: 401 });
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         '[Test Context] Spotify error details:',
         {
@@ -171,11 +171,12 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Test Context', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', 'Test error');
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error details:', {
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', {
+        name: 'Error',
         message: 'Test error',
         stack: 'Error stack trace',
       });
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
     });
 
     it('logs unknown error', () => {
@@ -183,7 +184,7 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Test Context', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', error);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', { message: 'random error' });
       expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -192,7 +193,7 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Queue Generation', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Queue Generation] Error:', 'Test');
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Queue Generation] Error:', expect.objectContaining({ message: 'Test' }));
     });
   });
 
@@ -303,7 +304,7 @@ describe('API Error Handler', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         '[Queue Generation] Error:',
-        'Test error'
+        expect.objectContaining({ message: 'Test error' })
       );
     });
 

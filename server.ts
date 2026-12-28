@@ -4,6 +4,7 @@ import next from "next";
 import fs from "fs";
 import path from "path";
 import { loadEnvConfig } from "@next/env";
+import { errorDetails } from "./src/lib/utils/log-error";
 
 const dev = process.env.NODE_ENV !== "production";
 loadEnvConfig(process.cwd(), dev);
@@ -40,7 +41,7 @@ app.prepare().then(async () => {
   } catch (error) {
     console.error(`Failed to load the TLS certificate (${certFile}) or key (${keyFile}).`);
     console.error("Set TLS_CERT_PATH and TLS_KEY_PATH, or run `next dev --experimental-https` once to generate local ones.");
-    console.error(error);
+    console.error(errorDetails(error));
     process.exit(1);
   }
 
@@ -49,7 +50,7 @@ app.prepare().then(async () => {
       const parsedUrl = parse(req.url ?? "/", true);
       await handle(req, res, parsedUrl);
     } catch (err) {
-      console.error("Error occurred handling", req.url, err);
+      console.error("Error occurred handling", req.url?.split("?")[0], errorDetails(err));
       res.statusCode = 500;
       res.end("Internal server error");
     }

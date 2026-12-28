@@ -1,4 +1,5 @@
 import Redis from "ioredis";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * Redis pub/sub for cross-context event broadcasting
@@ -16,7 +17,7 @@ function getPublisher(): Redis {
     const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
     publisher = new Redis(redisUrl);
     publisher.on("error", (err) => {
-      console.error("[RedisEvents] Publisher error:", err);
+      console.error("[RedisEvents] Publisher error:", errorDetails(err));
     });
     console.log("[RedisEvents] Publisher initialized");
   }
@@ -31,7 +32,7 @@ function getSubscriber(): Redis {
     const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
     subscriber = new Redis(redisUrl);
     subscriber.on("error", (err) => {
-      console.error("[RedisEvents] Subscriber error:", err);
+      console.error("[RedisEvents] Subscriber error:", errorDetails(err));
     });
     console.log("[RedisEvents] Subscriber initialized");
   }
@@ -51,7 +52,7 @@ export async function publishEvent(
     await pub.publish(channel, message);
     console.log(`[RedisEvents] Published to channel: ${channel}`);
   } catch (error) {
-    console.error("[RedisEvents] Error publishing event:", error instanceof Error ? error.message : error);
+    console.error("[RedisEvents] Error publishing event:", errorDetails(error));
     throw error;
   }
 }
@@ -69,7 +70,7 @@ export function subscribeToPattern(
 
   sub.psubscribe(pattern, (err, count) => {
     if (err) {
-      console.error("[RedisEvents] Error subscribing to pattern:", err);
+      console.error("[RedisEvents] Error subscribing to pattern:", errorDetails(err));
       return;
     }
     console.log(`[RedisEvents] Subscribed to pattern: ${pattern} (${count} subscriptions)`);

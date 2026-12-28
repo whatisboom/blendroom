@@ -2,6 +2,7 @@ import { Session } from "@/types";
 import { SessionStore } from "./store.interface";
 import Redis from "ioredis";
 import { SESSION_TTL_SECONDS } from "../constants";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * Type guard to validate Session data from Redis
@@ -46,7 +47,7 @@ export class RedisStore implements SessionStore {
     });
 
     this.redis.on("error", (err) => {
-      console.error("Redis error:", err);
+      console.error("Redis error:", errorDetails(err));
     });
 
     this.redis.on("connect", () => {

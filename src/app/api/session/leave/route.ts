@@ -5,6 +5,7 @@ import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
 import { leaveAndNotify } from "@/lib/services/leave-and-notify";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const leaveSessionSchema = z.object({
   sessionId: z.string().min(1),
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error leaving session:", error);
+    console.error("Error leaving session:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

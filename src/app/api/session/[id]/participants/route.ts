@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * GET /api/session/[id]/participants
@@ -54,7 +55,7 @@ export async function GET(
       djs: targetSession.participants.filter((p) => p.isDJ),
     });
   } catch (error) {
-    console.error("Error getting participants:", error);
+    console.error("Error getting participants:", errorDetails(error));
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

@@ -6,6 +6,7 @@ import { SessionService } from "@/lib/services/session.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { WS_EVENTS } from "@/lib/websocket/events";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const updateSettingsSchema = z.object({
   voteToSkip: z.boolean().optional(),
@@ -64,7 +65,7 @@ export async function PUT(
       },
     });
   } catch (error) {
-    console.error("Error updating session settings:", error);
+    console.error("Error updating session settings:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

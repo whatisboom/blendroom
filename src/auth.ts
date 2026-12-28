@@ -2,6 +2,7 @@ import { type NextAuthOptions } from "next-auth";
 import { type JWT } from "next-auth/jwt";
 import SpotifyProvider from "next-auth/providers/spotify";
 import { refreshSpotifyToken } from "@/lib/spotify/token";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * Spotify scopes needed for the app:
@@ -70,6 +71,11 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: "jwt",
   },
+  logger: {
+    error(code, metadata) {
+      console.error(`[NextAuth] ${code}`, errorDetails(metadata instanceof Error ? metadata : metadata?.error));
+    },
+  },
 };
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
@@ -87,7 +93,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       refreshToken: refreshed.refreshToken,
     };
   } catch (error) {
-    console.error("Error refreshing access token:", error);
+    console.error("Error refreshing access token:", errorDetails(error));
 
     return {
       ...token,

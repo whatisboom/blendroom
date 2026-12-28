@@ -4,6 +4,7 @@ import { broadcastToSession } from "./websocket/server";
 import { WS_EVENTS } from "./websocket/events";
 import { withSessionLock } from "./session/lock";
 import { toClientQueue } from "./session/client-session";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * Background queue regeneration with debouncing and locking
@@ -55,7 +56,7 @@ async function executeQueueRegeneration(
       broadcastToSession(sessionId, WS_EVENTS.QUEUE_UPDATED, toClientQueue(session.queue));
     });
   } catch (error) {
-    console.error(`[QueueRegen] Error regenerating queue for session ${sessionId}:`, error);
+    console.error(`[QueueRegen] Error regenerating queue for session ${sessionId}:`, errorDetails(error));
   }
 }
 

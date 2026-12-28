@@ -7,6 +7,7 @@ import { TasteAnalysisService, buildSessionProfile } from "./taste-analysis.serv
 import { QueueGenerationService } from "./queue-generation.service";
 import { withSessionLock } from "../session/lock";
 import { toClientQueue } from "../session/client-session";
+import { errorDetails } from "@/lib/utils/log-error";
 
 interface ParticipantOptions {
   shareTaste?: boolean;
@@ -93,7 +94,7 @@ export class SessionService {
 
     // Host taste and the first queue load in the background so creation returns quickly
     this.initializeSessionInBackground(sessionId, host).catch((err) => {
-      console.error(`Failed to initialize session ${sessionId}:`, err);
+      console.error(`Failed to initialize session ${sessionId}:`, errorDetails(err));
     });
 
     return session;
@@ -216,7 +217,7 @@ export class SessionService {
     try {
       await this.store.unindexUser(sessionId, userId);
     } catch (error) {
-      console.error("[Session] Failed to unindex user:", error instanceof Error ? error.message : error);
+      console.error("[Session] Failed to unindex user:", errorDetails(error));
     }
   }
 

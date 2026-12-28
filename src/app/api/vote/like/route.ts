@@ -10,6 +10,7 @@ import { toTrack } from "@/lib/utils/track";
 import type { Session, Track } from "@/types";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const voteLikeSchema = z.object({
   sessionId: z.string().min(1),
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest) {
       });
     });
   } catch (error) {
-    console.error("Error liking track:", error);
+    console.error("Error liking track:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

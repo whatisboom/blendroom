@@ -4,6 +4,7 @@ import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
 import { toClientSession } from "@/lib/session/client-session";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * GET /api/session/[id]
@@ -49,7 +50,7 @@ export async function GET(
 
     return NextResponse.json({ session: toClientSession(targetSession) });
   } catch (error) {
-    console.error("Error getting session:", error);
+    console.error("Error getting session:", errorDetails(error));
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
@@ -86,7 +87,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting session:", error);
+    console.error("Error deleting session:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(
