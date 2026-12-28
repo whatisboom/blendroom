@@ -75,6 +75,28 @@ describe('DisconnectButton', () => {
     expect(screen.getByRole('button', { name: /disconnect/i })).toBeEnabled();
   });
 
+  it('asks to sign in again when the request is redirected to the login page', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue({ ok: true, redirected: true, status: 200 });
+
+    render(<DisconnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: /disconnect/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again to disconnect.');
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('asks to sign in again on a 401', async () => {
+    signedIn();
+    fetchMock.mockResolvedValue({ ok: false, status: 401 });
+
+    render(<DisconnectButton />);
+    fireEvent.click(screen.getByRole('button', { name: /disconnect/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in again to disconnect.');
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
   it('disables the button while the request is in flight', () => {
     signedIn();
     fetchMock.mockReturnValue(new Promise(() => {}));

@@ -149,6 +149,11 @@ export class RedisStore implements SessionStore {
       sessionIds.map((id) => this.get(id))
     );
 
+    const expiredIds = sessionIds.filter((_, index) => sessions[index] === null);
+    if (expiredIds.length > 0) {
+      await this.redis.srem(this.userPrefix + userId, ...expiredIds);
+    }
+
     return sessions.filter((s): s is Session => s !== null);
   }
 

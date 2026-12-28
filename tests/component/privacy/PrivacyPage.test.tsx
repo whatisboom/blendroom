@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { useSession } from 'next-auth/react';
 import PrivacyPage from '@/app/privacy/page';
+import { SESSION_TTL_SECONDS } from '@/lib/constants';
+import { formatDuration } from '@/lib/utils/format-duration';
 
 vi.mock('next-auth/react', () => ({ useSession: vi.fn(), signOut: vi.fn() }));
 
@@ -30,6 +32,7 @@ describe('PrivacyPage', () => {
   it('states the expiry from the session TTL', () => {
     render(<PrivacyPage />);
 
-    expect(screen.getByText(/after 24 hours without any activity/)).toBeInTheDocument();
+    const expiry = `after ${formatDuration(SESSION_TTL_SECONDS)} without any activity`;
+    expect(screen.getByText(new RegExp(expiry))).toBeInTheDocument();
   });
 });

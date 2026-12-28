@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { SESSION_TTL_SECONDS } from "@/lib/constants";
+import { SESSION_TTL_SECONDS, SPOTIFY_APPS_URL } from "@/lib/constants";
 import { formatDuration } from "@/lib/utils/format-duration";
-import { DisconnectButton, SPOTIFY_APPS_URL } from "@/components/account/DisconnectButton";
+import { DisconnectButton } from "@/components/account/DisconnectButton";
 
 // Operator details come from runtime env, which the Docker build never sees
 export const dynamic = "force-dynamic";

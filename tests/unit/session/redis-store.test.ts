@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
+import Redis from 'ioredis';
 import { RedisStore } from '@/lib/session/redis-store';
 import { createMockParticipant, createMockSession } from '../../factories/session.factory';
 
@@ -20,5 +21,19 @@ describe('RedisStore', () => {
 
     expect(await store.getByUserId('user-2')).toEqual([]);
     expect(await store.getByUserId('user-1')).toHaveLength(1);
+  });
+
+  it('prunes index entries whose session expired', async () => {
+    const redis = new Redis();
+    await redis.flushall();
+    const store = new RedisStore();
+    const session = createMockSession({
+      participants: [createMockParticipant({ userId: 'user-1' })],
+    });
+    await store.set(session.id, session);
+    await redis.del(`session:${session.id}`);
+
+    expect(await store.getByUserId('user-1')).toEqual([]);
+    expect(await redis.exists('user:user-1')).toBe(0);
   });
 });

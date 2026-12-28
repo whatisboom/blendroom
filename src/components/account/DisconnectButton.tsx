@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
-
-export const SPOTIFY_APPS_URL = "https://www.spotify.com/account/apps/";
+import { SPOTIFY_APPS_URL } from "@/lib/constants";
 
 const DISCONNECT_FAILED = "Disconnect failed. Try again.";
 const SIGN_OUT_FAILED = "Your data is deleted, but signing out failed. Try again.";
+const SIGN_IN_AGAIN = "Sign in again to disconnect.";
 
 type DisconnectStatus = "idle" | "working" | "done";
 
@@ -53,6 +53,11 @@ export function DisconnectButton() {
       fail(DISCONNECT_FAILED);
       return;
     }
+    // The auth middleware redirects an expired sign-in, and fetch follows it to a 200 login page
+    if (response.redirected || response.status === 401) {
+      fail(SIGN_IN_AGAIN);
+      return;
+    }
     if (!response.ok) {
       fail(errorMessage(await response.json().catch(() => null)));
       return;
@@ -70,7 +75,8 @@ export function DisconnectButton() {
   if (status === "done") {
     return (
       <p ref={doneRef} role="status" tabIndex={-1} className="text-green-400">
-        Your blendroom data is deleted and you are signed out. To remove blendroom&apos;s access
+        Your blendroom data is deleted and you are signed out. Tracks you added to a queue as DJ keep
+        your Spotify user ID until their session expires. To remove blendroom&apos;s access
         completely, open <SpotifyAppsLink />.
       </p>
     );

@@ -202,7 +202,7 @@ Standard structure for all API routes:
 ### Privacy and Disconnect
 
 - `/privacy` (`app/privacy/page.tsx`) is public and renders per request, because the operator details come from runtime env. Any change to what blendroom collects, keeps, logs or sends to browsers (including what `toClientSession` leaves in) must update this page and its `LAST_UPDATED`.
-- `POST /api/account/disconnect` leaves every session the caller is still a participant of (found with `store.getByUserId`) through `leaveAndNotify`, the same path as `/api/session/leave`, and drops index entries for sessions they already left. The client then calls `signOut({ redirect: false })`.
+- `POST /api/account/disconnect` leaves every session the caller is still a participant of (found with `store.getByUserId`) through `leaveAndNotify`, the same path as `/api/session/leave`, and drops index entries for sessions they already left; `RedisStore.getByUserId` also prunes entries whose session expired. The client then calls `signOut({ redirect: false })`.
 - `leaveSession` removes the user from the store's user index (`unindexUser`); a failure there is logged and does not fail the leave.
 - blendroom sends no data to third parties; there is no analytics SDK.
 
