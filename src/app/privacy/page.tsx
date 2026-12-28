@@ -40,8 +40,9 @@ export default function PrivacyPage() {
             you create or join a session.
           </li>
           <li>
-            Your playback state, current track and devices. They are read only if you are the DJ who
-            connects the session&apos;s device, to show what it is playing.
+            Your devices, playback state and current track. They are read only if you are a DJ
+            choosing or connecting the session&apos;s device, to list your devices and show what is
+            playing.
           </li>
           <li>
             Control of playback, used only on the device the session&apos;s DJ connects, with that
