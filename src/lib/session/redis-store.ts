@@ -99,6 +99,11 @@ export class RedisStore implements SessionStore {
     await pipeline.exec();
   }
 
+  async setKeepingExpiry(sessionId: string, session: Session): Promise<void> {
+    // XX: a plain SET KEEPTTL on an expired key would recreate it with no expiry at all
+    await this.redis.set(this.keyPrefix + sessionId, JSON.stringify(session), "KEEPTTL", "XX");
+  }
+
   async delete(sessionId: string): Promise<void> {
     const session = await this.get(sessionId);
     if (!session) return;

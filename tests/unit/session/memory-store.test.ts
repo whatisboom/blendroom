@@ -366,5 +366,32 @@ describe('InMemoryStore', () => {
 
       expect(await expiringStore.get('s1')).not.toBeNull();
     });
+
+    it('keeps the original expiry when written with setKeepingExpiry', async () => {
+      let now = 0;
+      const expiringStore = new InMemoryStore(() => now);
+      const session = createMockSession({ id: 's1', code: 'CODE1' });
+      await expiringStore.set('s1', session);
+
+      now = DAY_MS - 1;
+      await expiringStore.setKeepingExpiry('s1', { ...session, updatedAt: 42 });
+      expect((await expiringStore.get('s1'))?.updatedAt).toBe(42);
+
+      now = DAY_MS;
+      expect(await expiringStore.get('s1')).toBeNull();
+    });
+
+    it('does not bring back an expired session through setKeepingExpiry', async () => {
+      let now = 0;
+      const expiringStore = new InMemoryStore(() => now);
+      const session = createMockSession({ id: 's1', code: 'CODE1' });
+      await expiringStore.set('s1', session);
+
+      now = DAY_MS;
+      await expiringStore.setKeepingExpiry('s1', session);
+
+      expect(await expiringStore.get('s1')).toBeNull();
+      expect(await expiringStore.getByCode('CODE1')).toBeNull();
+    });
   });
 });

@@ -5,6 +5,7 @@ import { refreshSpotifyToken } from '@/lib/spotify/token';
 import { getPlaybackAccessToken } from '@/lib/playback/owner';
 import { withSessionLock } from '@/lib/session/lock';
 import { playQueueFrom, skipCurrentTrack, syncWithDevice, RESYNC_GRACE_MS } from '@/lib/utils/playback';
+import { SESSION_TTL_SECONDS } from '@/lib/constants';
 import { createMockSession } from '../../factories/session.factory';
 import { createMockQueue } from '../../factories/queue.factory';
 import { createMockSpotifyDevice, createMockSpotifyTrack } from '../../factories/spotify.factory';
@@ -208,6 +209,22 @@ describe('getPlaybackAccessToken', () => {
       refreshToken: 'rt2',
       expiresAt: NOW + 3_600_000,
     });
+  });
+
+  it('does not extend the session expiry when it saves a refreshed token', async () => {
+    let now = NOW;
+    const store = new InMemoryStore(() => now);
+    const session = playingSession({
+      playbackOwner: { userId: 'host', accessToken: 'old', refreshToken: 'rt', expiresAt: NOW + 1_000 },
+    });
+    await store.set(session.id, session);
+    vi.mocked(refreshSpotifyToken).mockResolvedValue({ accessToken: 'new', refreshToken: 'rt2', expiresAt: NOW + 3_600_000 });
+
+    now = NOW + SESSION_TTL_SECONDS * 1000 - 1;
+    await getPlaybackAccessToken({ ...session }, store, now);
+
+    now = NOW + SESSION_TTL_SECONDS * 1000;
+    expect(await store.get(session.id)).toBeNull();
   });
 
   it('does not write a refreshed token back once the owner has left', async () => {
