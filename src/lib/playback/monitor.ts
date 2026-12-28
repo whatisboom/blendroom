@@ -7,6 +7,7 @@ import { errorDetails } from "@/lib/utils/log-error";
 const MONITOR_INTERVAL_MS = 5_000;
 
 const monitors = new Map<string, NodeJS.Timeout>();
+const ticking = new Set<string>();
 
 export function stopPlaybackMonitor(sessionId: string): void {
   const timer = monitors.get(sessionId);
@@ -15,6 +16,9 @@ export function stopPlaybackMonitor(sessionId: string): void {
 }
 
 async function tick(sessionId: string, store: SessionStore): Promise<void> {
+  // Ticks stacked behind a slow one would all fire at once when Spotify answers
+  if (ticking.has(sessionId)) return;
+  ticking.add(sessionId);
   try {
     await withSessionLock(sessionId, async () => {
       const session = await store.get(sessionId);
@@ -29,6 +33,8 @@ async function tick(sessionId: string, store: SessionStore): Promise<void> {
     });
   } catch (error) {
     console.error(`[PlaybackMonitor] Sync failed for session ${sessionId}:`, errorDetails(error));
+  } finally {
+    ticking.delete(sessionId);
   }
 }
 

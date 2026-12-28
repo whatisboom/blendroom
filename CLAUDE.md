@@ -157,7 +157,7 @@ Standard structure for all API routes:
 **Flow**:
 1. A DJ selects a device; their tokens are stored on the session
 2. Play, skip and vote skip give the device the target track plus only the stable tracks after it (`playQueueFrom` in `lib/utils/playback.ts`), which regeneration never changes; `session.deviceUpcoming` records what the device holds, and once it has played everything it gets the next track through Spotify's queue
-3. A server-side monitor (`lib/playback/monitor.ts`) reads the device every few seconds and calls `syncWithDevice`, so the queue advances while every phone is asleep. `/api/playback/track-change` only asks for an early sync; it never trusts the track id a client sends
+3. A server-side monitor (`lib/playback/monitor.ts`) reads the device every few seconds and calls `syncWithDevice`, so the queue advances while every phone is asleep. It skips a tick while the previous one is still running. `/api/playback/track-change` only asks for an early sync; it never trusts the track id a client sends
 4. `syncWithDevice` advances when the device reaches `queue[0]`, ignores other devices on the owner's account, and puts the session queue back on the device when it plays anything else
 5. Every client polls `/api/playback/state?sessionId=`; reads are cached per session (`lib/playback/state.ts`) and other devices' playback is hidden
 6. Play after pause resumes the paused track; play while already playing does nothing
@@ -296,6 +296,7 @@ const result = await spotifyRateLimiter.execute(() =>
 
 ### Spotify API errors
 - Rate limiting: spotifyRateLimiter handles 429s automatically
+- Timeouts: a call through spotifyRateLimiter fails with `SpotifyTimeoutError` (504) after `SPOTIFY_CALL_TIMEOUT_MS`, counting the wait for a rate-limit slot, so a call made under the session lock cannot hold it indefinitely; a call that times out before its turn is never sent
 - Token expiry: NextAuth auto-refreshes
 - Missing scopes: Check SPOTIFY_SCOPES in auth.ts
 - 409 "No playback device is connected": a DJ has to connect a device first, or the playback owner left

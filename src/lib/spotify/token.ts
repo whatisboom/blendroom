@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SPOTIFY_CALL_TIMEOUT_MS } from "@/lib/constants";
 
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 
@@ -34,6 +35,7 @@ export async function refreshSpotifyToken(
       grant_type: "refresh_token",
       refresh_token: refreshToken,
     }),
+    signal: AbortSignal.timeout(SPOTIFY_CALL_TIMEOUT_MS),
   });
 
   const body: unknown = await response.json();
