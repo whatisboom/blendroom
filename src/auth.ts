@@ -22,6 +22,11 @@ const SPOTIFY_SCOPES = [
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID ?? "";
 const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET ?? "";
 
+// next-auth forwards unauthenticated client posts to this logger, so the code is untrusted
+function safeLogCode(code: unknown): string {
+  return typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : "UNRECOGNIZED_CODE";
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     SpotifyProvider({
@@ -73,8 +78,12 @@ export const authOptions: NextAuthOptions = {
   },
   logger: {
     error(code, metadata) {
-      console.error(`[NextAuth] ${code}`, errorDetails(metadata instanceof Error ? metadata : metadata?.error));
+      console.error(`[NextAuth] ${safeLogCode(code)}`, errorDetails(metadata instanceof Error ? metadata : metadata?.error));
     },
+    warn(code) {
+      console.warn(`[NextAuth] ${safeLogCode(code)}`);
+    },
+    debug() {},
   },
 };
 

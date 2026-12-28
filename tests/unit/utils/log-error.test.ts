@@ -54,4 +54,16 @@ describe('NextAuth logger', () => {
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain('Ada');
     consoleError.mockRestore();
   });
+
+  it('replaces a code that is not a next-auth error code, since clients can post their own', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    authOptions.logger?.error?.('fake\n[Disconnect] user u1 deleted', new Error('posted'));
+
+    expect(consoleError).toHaveBeenCalledWith(
+      '[NextAuth] UNRECOGNIZED_CODE',
+      expect.objectContaining({ message: 'posted' })
+    );
+    consoleError.mockRestore();
+  });
 });
