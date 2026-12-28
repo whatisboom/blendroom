@@ -71,10 +71,16 @@ export default function PrivacyPage() {
             can control playback.
           </li>
           <li>
-            In {operator}&apos;s server logs: your Spotify user ID can appear there. How long logs are
-            kept is up to {operator}, and Disconnect does not clear them.
+            In {operator}&apos;s server logs: blendroom does not write your Spotify user ID, name or
+            tokens to them.
           </li>
         </ul>
+        <p>
+          Cookies: blendroom sets only its own sign-in cookies, which keep you signed in and protect
+          the sign-in flow. There are no third-party or tracking cookies. Signing out or pressing
+          Disconnect removes the cookie that keeps you signed in. The others are short-lived, and
+          clearing this site&apos;s data in your browser removes all of them.
+        </p>
       </section>
 
       <section className="space-y-2">
