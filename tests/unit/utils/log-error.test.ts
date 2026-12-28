@@ -66,4 +66,18 @@ describe('NextAuth logger', () => {
     );
     consoleError.mockRestore();
   });
+
+  it('logs only the code for an error a client posted, since its text is whatever the sender chose', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    authOptions.logger?.error?.('CLIENT_FETCH_ERROR', {
+      error: { name: 'Error', message: 'user u1 did something' },
+      message: 'user u1 did something',
+      client: 'true',
+    });
+
+    expect(consoleError).toHaveBeenCalledWith('[NextAuth] CLIENT_FETCH_ERROR');
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('u1');
+    consoleError.mockRestore();
+  });
 });
