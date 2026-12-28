@@ -52,3 +52,14 @@ describe('toClientSession queue', () => {
     expect(session.queue[0].sourceUserIds).toEqual(['u1']);
   });
 });
+
+describe('toClientSession suggestions', () => {
+  it('keeps who suggested which track on the server', () => {
+    const session = createMockSession({
+      suggestedTracks: [{ track: createMockSpotifyTrack({ id: 't1' }), userId: 'u1', suggestedAt: 0 }],
+    });
+
+    expect(toClientSession(session)).not.toHaveProperty('suggestedTracks');
+    expect(session.suggestedTracks).toHaveLength(1);
+  });
+});

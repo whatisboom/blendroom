@@ -79,4 +79,4 @@ export interface UpdateSessionSettingsInput {
 }
 
 /** What participants' browsers receive: taste data and playback credentials stay on the server */
-export type ClientSession = Omit<Session, "profile" | "playbackOwner" | "deviceUpcoming">;
+export type ClientSession = Omit<Session, "profile" | "playbackOwner" | "deviceUpcoming" | "suggestedTracks">;

@@ -91,6 +91,20 @@ describe('POST /api/account/disconnect', () => {
     expect(unindex).toHaveBeenCalledWith(left.id, ME);
   });
 
+  it('leaves, and keeps indexed until then, a session the user rejoined after the index was read', async () => {
+    const rejoined = await saveSessionWith([OTHER, ME]);
+    const staleCopy = { ...structuredClone(rejoined), participants: rejoined.participants.filter((p) => p.userId !== ME) };
+    vi.spyOn(getStore(), 'getByUserId').mockResolvedValue([staleCopy]);
+    const unindex = vi.spyOn(getStore(), 'unindexUser');
+    signIn(ME);
+
+    const response = await POST();
+
+    expect(response.status).toBe(200);
+    expect(unindex).toHaveBeenCalledTimes(1);
+    expect((await getStore().get(rejoined.id))?.participants.map((p) => p.userId)).toEqual([OTHER]);
+  });
+
   it('skips a session that disappears mid-loop', async () => {
     const gone = await saveSessionWith([OTHER, ME]);
     const kept = await saveSessionWith([OTHER, ME]);

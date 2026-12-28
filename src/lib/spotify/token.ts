@@ -9,6 +9,16 @@ const refreshResponseSchema = z.object({
   refresh_token: z.string().min(1).optional(),
 });
 
+const invalidGrantSchema = z.object({ error: z.literal("invalid_grant") });
+
+/** The account owner revoked the app or the refresh token is gone; retrying cannot succeed */
+export class SpotifyTokenRevokedError extends Error {
+  constructor() {
+    super("Spotify refused the refresh token");
+    this.name = "SpotifyTokenRevokedError";
+  }
+}
+
 export interface SpotifyTokenSet {
   accessToken: string;
   refreshToken: string;
@@ -40,6 +50,9 @@ export async function refreshSpotifyToken(
 
   const body: unknown = await response.json();
   if (!response.ok) {
+    if (invalidGrantSchema.safeParse(body).success) {
+      throw new SpotifyTokenRevokedError();
+    }
     throw new Error(`Spotify token refresh failed with status ${response.status}`);
   }
 

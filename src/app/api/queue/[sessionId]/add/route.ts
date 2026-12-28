@@ -12,7 +12,7 @@ import { toTrack } from "@/lib/utils/track";
 import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
 import type { SessionStore } from "@/lib/session/store.interface";
 import type { QueueItem, Session, SuggestedTrack, Track } from "@/types";
-import { errorDetails } from "@/lib/utils/log-error";
+import { createErrorResponse } from "@/lib/utils/api-error-handler";
 
 const addTrackSchema = z.object({
   trackId: z.string().min(1),
@@ -109,19 +109,7 @@ export async function POST(
       });
     });
   } catch (error) {
-    console.error("Error adding track to queue:", errorDetails(error));
-
-    if (error instanceof Error) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return createErrorResponse(error, "Queue Add");
   }
 }
 

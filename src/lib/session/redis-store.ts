@@ -157,7 +157,11 @@ export class RedisStore implements SessionStore {
 
     const expiredIds = sessionIds.filter((_, index) => sessions[index] === null);
     if (expiredIds.length > 0) {
-      await this.redis.srem(this.userPrefix + userId, ...expiredIds);
+      try {
+        await this.redis.srem(this.userPrefix + userId, ...expiredIds);
+      } catch (error) {
+        console.error("[RedisStore] Failed to prune expired sessions from the user index:", errorDetails(error));
+      }
     }
 
     return sessions.filter((s): s is Session => s !== null);
