@@ -171,7 +171,7 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Test Context', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', error);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error:', 'Test error');
       expect(consoleErrorSpy).toHaveBeenCalledWith('[Test Context] Error details:', {
         message: 'Test error',
         stack: 'Error stack trace',
@@ -192,7 +192,7 @@ describe('API Error Handler', () => {
 
       logErrorDetails('Queue Generation', error);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith('[Queue Generation] Error:', error);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[Queue Generation] Error:', 'Test');
     });
   });
 
@@ -303,7 +303,7 @@ describe('API Error Handler', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         '[Queue Generation] Error:',
-        expect.any(Error)
+        'Test error'
       );
     });
 

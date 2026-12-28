@@ -51,7 +51,7 @@ export async function publishEvent(
     await pub.publish(channel, message);
     console.log(`[RedisEvents] Published to channel: ${channel}`);
   } catch (error) {
-    console.error("[RedisEvents] Error publishing event:", error);
+    console.error("[RedisEvents] Error publishing event:", error instanceof Error ? error.message : error);
     throw error;
   }
 }

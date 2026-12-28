@@ -147,7 +147,7 @@ export async function broadcastToSession<E extends keyof ServerToClientEvents>(
     await publishEvent(channel, data);
     console.log(`[WebSocket] Published ${event} to Redis channel: ${channel}`);
   } catch (error) {
-    console.error(`[WebSocket] Error publishing to Redis:`, error);
+    console.error(`[WebSocket] Error publishing to Redis:`, error instanceof Error ? error.message : error);
 
     // Fallback: try direct broadcast if io is available (for same-process calls)
     if (io) {

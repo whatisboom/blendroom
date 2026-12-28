@@ -32,7 +32,7 @@ export async function POST() {
       try {
         await store.unindexUser(session.id, userId);
       } catch (error) {
-        console.error("[Disconnect] Failed to unindex user:", error);
+        console.error("[Disconnect] Failed to unindex user:", error instanceof Error ? error.message : error);
       }
     }
 
@@ -47,7 +47,10 @@ export async function POST() {
     }
 
     if (failures.length > 0) {
-      console.error("[Disconnect] Failed to leave sessions:", failures);
+      console.error(
+        "[Disconnect] Failed to leave sessions:",
+        failures.map((failure) => (failure instanceof Error ? failure.message : failure))
+      );
       return NextResponse.json(
         { error: "Could not remove you from every session. Try again." },
         { status: 500 }

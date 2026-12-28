@@ -60,7 +60,7 @@ export function getErrorStatusCode(error: unknown): number {
  * Log error details for debugging
  */
 export function logErrorDetails(context: string, error: unknown): void {
-  console.error(`[${context}] Error:`, error);
+  console.error(`[${context}] Error:`, error instanceof Error ? error.message : error);
 
   if (isSpotifyError(error)) {
     console.error(`[${context}] Spotify error details:`, {
