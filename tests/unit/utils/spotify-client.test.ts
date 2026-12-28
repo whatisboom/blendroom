@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createSpotifyClient, RateLimiter } from '@/lib/utils/spotify-client';
+import { createSpotifyClient, RateLimiter, SpotifyTimeoutError } from '@/lib/utils/spotify-client';
 
 // Mock the spotify-web-api-node module
 vi.mock('spotify-web-api-node', () => {
@@ -250,6 +250,35 @@ describe('Spotify Client Utilities', () => {
       // Now second task should be called
       await promise2;
       expect(task2).toHaveBeenCalled();
+    });
+
+    it('gives up on a call Spotify never answers and moves on to the next one', async () => {
+      const limiter = new RateLimiter(1_000);
+      const hung = vi.fn().mockReturnValue(new Promise(() => {}));
+      const next = vi.fn().mockResolvedValue('next');
+
+      const hungCall = limiter.execute(hung);
+      const hungResult = expect(hungCall).rejects.toMatchObject({
+        name: 'SpotifyTimeoutError',
+        statusCode: 504,
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await hungResult;
+
+      await expect(limiter.execute(next)).resolves.toBe('next');
+    });
+
+    it('never sends a call whose caller gave up while waiting out the rate limit', async () => {
+      const limiter = new RateLimiter(1_000);
+      await Promise.all(Array.from({ length: 150 }, () => limiter.execute(async () => 'ok')));
+
+      const late = vi.fn().mockResolvedValue('late');
+      const lateCall = limiter.execute(late);
+      const lateResult = expect(lateCall).rejects.toBeInstanceOf(SpotifyTimeoutError);
+      await vi.advanceTimersByTimeAsync(61_000);
+      await lateResult;
+
+      expect(late).not.toHaveBeenCalled();
     });
 
     it('does not start processing empty queue', async () => {
