@@ -5,6 +5,7 @@ import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
 import { leaveAndNotify } from "@/lib/services/leave-and-notify";
 import { createErrorResponse } from "@/lib/utils/api-error-handler";
+import type { Session } from "@/types";
 
 /**
  * POST /api/account/disconnect
@@ -22,9 +23,18 @@ export async function POST() {
     const sessionService = new SessionService(store, authSession.accessToken);
 
     // The user index can lag behind the session, so check membership
-    const joined = (await store.getByUserId(userId)).filter((session) =>
-      session.participants.some((p) => p.userId === userId)
-    );
+    const joined: Session[] = [];
+    for (const session of await store.getByUserId(userId)) {
+      if (session.participants.some((p) => p.userId === userId)) {
+        joined.push(session);
+        continue;
+      }
+      try {
+        await store.unindexUser(session.id, userId);
+      } catch (error) {
+        console.error("[Disconnect] Failed to unindex user:", error);
+      }
+    }
 
     const failures: unknown[] = [];
     for (const session of joined) {

@@ -81,12 +81,14 @@ describe('POST /api/account/disconnect', () => {
     const left = await saveSessionWith([OTHER]);
     vi.spyOn(getStore(), 'getByUserId').mockResolvedValue([left]);
     const leave = vi.spyOn(SessionService.prototype, 'leaveSession');
+    const unindex = vi.spyOn(getStore(), 'unindexUser');
     signIn(ME);
 
     const response = await POST();
 
     expect(response.status).toBe(200);
     expect(leave).not.toHaveBeenCalled();
+    expect(unindex).toHaveBeenCalledWith(left.id, ME);
   });
 
   it('skips a session that disappears mid-loop', async () => {

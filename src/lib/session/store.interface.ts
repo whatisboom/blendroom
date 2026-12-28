@@ -41,7 +41,7 @@ export interface SessionStore {
   getByUserId(userId: string): Promise<Session[]>;
 
   /**
-   * Safe to call when the entry is already gone, including after delete()
+   * Removes a session from the user's getByUserId index; idempotent, and a no-op for stores without an index
    */
   unindexUser(sessionId: string, userId: string): Promise<void>;
 }
