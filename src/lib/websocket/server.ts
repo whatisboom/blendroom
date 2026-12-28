@@ -4,6 +4,7 @@ import { Server as SocketIOServer } from "socket.io";
 import type { ServerToClientEvents, ClientToServerEvents, SocketData } from "@/types/websocket";
 import { WS_EVENTS } from "./events";
 import { subscribeToPattern, publishEvent } from "@/lib/redis-events";
+import { errorDetails } from "@/lib/utils/log-error";
 
 let io: SocketIOServer<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData> | null = null;
 
@@ -66,7 +67,7 @@ export function initializeSocketIO(server: HTTPServer | HTTPSServer) {
         // Send success callback
         if (callback) callback(true);
       } catch (error) {
-        console.error(`[WebSocket] Error joining session:`, error);
+        console.error(`[WebSocket] Error joining session:`, errorDetails(error));
         if (callback) callback(false);
       }
     });
@@ -112,7 +113,7 @@ export function initializeSocketIO(server: HTTPServer | HTTPSServer) {
         console.log(`[WebSocket] Broadcasted ${eventName} to session ${sessionId} via Redis`);
       }
     } catch (error) {
-      console.error("[WebSocket] Error handling Redis message:", error);
+      console.error("[WebSocket] Error handling Redis message:", errorDetails(error));
     }
   });
 
@@ -147,7 +148,7 @@ export async function broadcastToSession<E extends keyof ServerToClientEvents>(
     await publishEvent(channel, data);
     console.log(`[WebSocket] Published ${event} to Redis channel: ${channel}`);
   } catch (error) {
-    console.error(`[WebSocket] Error publishing to Redis:`, error);
+    console.error(`[WebSocket] Error publishing to Redis:`, errorDetails(error));
 
     // Fallback: try direct broadcast if io is available (for same-process calls)
     if (io) {

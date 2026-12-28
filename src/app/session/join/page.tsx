@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { trackEvent } from "@/lib/logrocket";
-import { LOGROCKET_EVENTS } from "@/lib/logrocket-events";
 import { TasteConsent } from "@/components/session/TasteConsent";
 
 export default function JoinSessionPage() {
@@ -42,12 +40,6 @@ export default function JoinSessionPage() {
       if (!response.ok) {
         throw new Error(data.error || "Failed to join session");
       }
-
-      // Track session joined
-      trackEvent(LOGROCKET_EVENTS.SESSION_JOINED, {
-        sessionId: data.session.id,
-        sessionCode: code.toUpperCase(),
-      });
 
       // Redirect to session page
       router.push(`/session/${data.session.id}`);

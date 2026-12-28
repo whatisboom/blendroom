@@ -7,6 +7,7 @@ import { broadcastToSession } from "@/lib/websocket/server";
 import { WS_EVENTS } from "@/lib/websocket/events";
 import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 // Joining with consent reads the user's top items from Spotify
 export const maxDuration = 60;
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Error joining session:", error);
+    console.error("Error joining session:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

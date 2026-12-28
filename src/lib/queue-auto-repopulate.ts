@@ -2,6 +2,7 @@ import { QueueGenerationService } from "./services/queue-generation.service";
 import type { Session } from "@/types";
 import type { SessionStore } from "./session/store.interface";
 import { MIN_QUEUE_SIZE } from "./constants";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /** Returns true when the refill added tracks */
 export async function checkAndRepopulateQueue(
@@ -22,7 +23,7 @@ export async function checkAndRepopulateQueue(
 
     return session.queue.length > previousSize;
   } catch (error) {
-    console.error("[AutoRepopulate] Error refilling queue:", error);
+    console.error("[AutoRepopulate] Error refilling queue:", errorDetails(error));
     return false;
   }
 }

@@ -39,4 +39,9 @@ export interface SessionStore {
    * Get sessions by user ID (find all sessions a user is in)
    */
   getByUserId(userId: string): Promise<Session[]>;
+
+  /**
+   * Removes a session from the user's getByUserId index; idempotent, and a no-op for stores without an index
+   */
+  unindexUser(sessionId: string, userId: string): Promise<void>;
 }

@@ -4,6 +4,7 @@ import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { toClientQueue } from "@/lib/session/client-session";
 import { SessionService } from "@/lib/services/session.service";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * GET /api/queue/[sessionId]
@@ -47,7 +48,7 @@ export async function GET(
 
     return NextResponse.json({ queue: toClientQueue(targetSession.queue) });
   } catch (error) {
-    console.error("Error getting queue:", error);
+    console.error("Error getting queue:", errorDetails(error));
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

@@ -7,6 +7,7 @@ import { TasteAnalysisService, buildSessionProfile } from "./taste-analysis.serv
 import { QueueGenerationService } from "./queue-generation.service";
 import { withSessionLock } from "../session/lock";
 import { toClientQueue } from "../session/client-session";
+import { errorDetails } from "@/lib/utils/log-error";
 
 interface ParticipantOptions {
   shareTaste?: boolean;
@@ -93,7 +94,7 @@ export class SessionService {
 
     // Host taste and the first queue load in the background so creation returns quickly
     this.initializeSessionInBackground(sessionId, host).catch((err) => {
-      console.error(`Failed to initialize session ${sessionId}:`, err);
+      console.error(`Failed to initialize session ${sessionId}:`, errorDetails(err));
     });
 
     return session;
@@ -203,17 +204,21 @@ export class SessionService {
     // If no participants left, delete session
     if (session.participants.length === 0) {
       await this.store.delete(sessionId);
-      return;
+    } else {
+      if (session.settings.voteToSkip) {
+        session.settings.skipThreshold = Math.ceil(
+          session.participants.length / 2
+        );
+      }
+
+      await this.store.set(sessionId, session);
     }
 
-    // Update skip threshold
-    if (session.settings.voteToSkip) {
-      session.settings.skipThreshold = Math.ceil(
-        session.participants.length / 2
-      );
+    try {
+      await this.store.unindexUser(sessionId, userId);
+    } catch (error) {
+      console.error("[Session] Failed to unindex user:", errorDetails(error));
     }
-
-    await this.store.set(sessionId, session);
   }
 
   /**

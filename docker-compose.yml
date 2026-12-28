@@ -2,8 +2,6 @@ services:
   app:
     build:
       context: .
-      args:
-        NEXT_PUBLIC_LOGROCKET_APP_ID: ${NEXT_PUBLIC_LOGROCKET_APP_ID:-}
     env_file: .env
     environment:
       SESSION_STORE: redis

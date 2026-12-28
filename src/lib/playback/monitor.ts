@@ -2,6 +2,7 @@ import type { SessionStore } from "@/lib/session/store.interface";
 import { withSessionLock } from "@/lib/session/lock";
 import { syncWithDevice } from "@/lib/utils/playback";
 import { getPlaybackAccessToken } from "./owner";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const MONITOR_INTERVAL_MS = 5_000;
 
@@ -27,7 +28,7 @@ async function tick(sessionId: string, store: SessionStore): Promise<void> {
       }
     });
   } catch (error) {
-    console.error(`[PlaybackMonitor] Sync failed for session ${sessionId}:`, error);
+    console.error(`[PlaybackMonitor] Sync failed for session ${sessionId}:`, errorDetails(error));
   }
 }
 

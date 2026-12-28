@@ -74,6 +74,8 @@ NEXTAUTH_URL=https://dev.local:3000
 NEXTAUTH_SECRET=your-secret-here  # Generate with: openssl rand -base64 32
 SPOTIFY_CLIENT_ID=your-spotify-client-id
 SPOTIFY_CLIENT_SECRET=your-spotify-client-secret
+PRIVACY_OPERATOR_NAME=Your Name          # shown on /privacy
+PRIVACY_CONTACT_EMAIL=you@example.com    # shown on /privacy
 SESSION_STORE=memory  # or 'redis'
 ```
 
@@ -106,8 +108,12 @@ Guests open the app on their phones, so it needs an HTTPS address every phone ca
    NEXTAUTH_SECRET=<output of: openssl rand -base64 32>
    SPOTIFY_CLIENT_ID=...
    SPOTIFY_CLIENT_SECRET=...
+   PRIVACY_OPERATOR_NAME=Your Name          # shown on /privacy
+   PRIVACY_CONTACT_EMAIL=you@example.com    # shown on /privacy
    ```
 4. In the Spotify Developer Dashboard, add the redirect URI `https://blendroom.example.com:3000/api/auth/callback/spotify`, and add each guest's Spotify account under User Management (the Personal tier allows the owner plus 5 users; the owner needs Premium).
+
+   Spotify requires a privacy policy: blendroom serves one at `/privacy` using the operator name and contact above. Use that URL wherever the Spotify Developer Dashboard asks for one.
 5. Start it:
    ```bash
    docker compose up -d --build

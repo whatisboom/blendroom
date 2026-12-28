@@ -22,7 +22,7 @@ export class TasteAnalysisService {
     ]);
 
     const topTracks = dedupeTracks([...shortTermTracks, ...mediumTermTracks]).map(toTrack);
-    console.log(`[TasteAnalysis] Fetched ${topTracks.length} tracks and ${topArtists.length} artists for user ${userId}`);
+    console.log(`[TasteAnalysis] Fetched ${topTracks.length} tracks and ${topArtists.length} artists`);
 
     return {
       userId,

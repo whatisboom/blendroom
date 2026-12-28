@@ -2,6 +2,7 @@ import { type NextAuthOptions } from "next-auth";
 import { type JWT } from "next-auth/jwt";
 import SpotifyProvider from "next-auth/providers/spotify";
 import { refreshSpotifyToken } from "@/lib/spotify/token";
+import { errorDetails } from "@/lib/utils/log-error";
 
 /**
  * Spotify scopes needed for the app:
@@ -20,6 +21,11 @@ const SPOTIFY_SCOPES = [
 // server.ts refuses to start without these; `next build` imports this module with no secrets present
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID ?? "";
 const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET ?? "";
+
+// next-auth forwards unauthenticated client posts to this logger, so the code is untrusted
+function safeLogCode(code: unknown): string {
+  return typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? code : "UNRECOGNIZED_CODE";
+}
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -70,6 +76,15 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: "jwt",
   },
+  logger: {
+    error(code, metadata) {
+      console.error(`[NextAuth] ${safeLogCode(code)}`, errorDetails(metadata instanceof Error ? metadata : metadata?.error));
+    },
+    warn(code) {
+      console.warn(`[NextAuth] ${safeLogCode(code)}`);
+    },
+    debug() {},
+  },
 };
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
@@ -87,7 +102,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       refreshToken: refreshed.refreshToken,
     };
   } catch (error) {
-    console.error("Error refreshing access token:", error);
+    console.error("Error refreshing access token:", errorDetails(error));
 
     return {
       ...token,

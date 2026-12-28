@@ -8,6 +8,7 @@ import { SessionService } from "@/lib/services/session.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { normalizeQueue } from "@/lib/utils/queue";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const reorderQueueSchema = z.object({
   fromIndex: z.number().int().min(0),
@@ -102,7 +103,7 @@ export async function PUT(
       return NextResponse.json({ queue: toClientQueue(targetSession.queue) });
     });
   } catch (error) {
-    console.error("Error reordering queue:", error);
+    console.error("Error reordering queue:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

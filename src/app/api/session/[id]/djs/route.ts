@@ -6,6 +6,7 @@ import { SessionService } from "@/lib/services/session.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { WS_EVENTS } from "@/lib/websocket/events";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const manageDJSchema = z.object({
   userId: z.string().min(1),
@@ -72,7 +73,7 @@ export async function POST(
       },
     });
   } catch (error) {
-    console.error("Error managing DJ:", error);
+    console.error("Error managing DJ:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json(

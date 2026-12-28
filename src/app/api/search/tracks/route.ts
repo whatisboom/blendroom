@@ -4,6 +4,7 @@ import { authOptions } from "@/auth";
 import { SpotifyService } from "@/lib/services/spotify.service";
 import { SPOTIFY_SEARCH_MAX_LIMIT } from "@/lib/constants";
 import { z } from "zod";
+import { errorDetails } from "@/lib/utils/log-error";
 
 const searchSchema = z.object({
   q: z.string().min(1).max(200),
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ tracks });
   } catch (error) {
-    console.error("Error searching tracks:", error);
+    console.error("Error searching tracks:", errorDetails(error));
 
     if (error instanceof Error) {
       return NextResponse.json({ error: error.message }, { status: 400 });

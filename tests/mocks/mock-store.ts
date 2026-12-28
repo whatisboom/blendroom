@@ -51,6 +51,8 @@ export class MockSessionStore implements SessionStore {
     return sessions;
   }
 
+  async unindexUser(): Promise<void> {}
+
   // Test helpers
   clear(): void {
     this.sessions.clear();
