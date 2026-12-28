@@ -7,6 +7,7 @@ import { getSessionPlaybackState, invalidatePlaybackState } from "@/lib/playback
 import { toClientQueue } from "@/lib/session/client-session";
 import { STABLE_TRACK_COUNT } from "@/lib/constants";
 import { normalizeQueue } from "./queue";
+import { errorDetails } from "./log-error";
 
 /** Spotify reports the previous track for a moment after a play call */
 export const RESYNC_GRACE_MS = 5_000;
@@ -34,12 +35,18 @@ export async function broadcastPlayback(sessionId: string, store: SessionStore):
   }
 }
 
-/** Once the device has played everything it was given, it gets the next queue track through Spotify's own queue */
-async function topUpDevice(session: Session, accessToken: string): Promise<void> {
+/** Once the device has played everything it was given, it gets the next queue track through Spotify's own queue; after a failure the next sync retries */
+async function topUpDevice(session: Session, store: SessionStore, accessToken: string): Promise<void> {
   if ((session.deviceUpcoming ?? []).length > 0 || session.queue.length === 0) return;
   const next = session.queue[0].track.id;
-  await new SpotifyService(accessToken).addToQueue(trackUri(next), session.activeDeviceId);
+  try {
+    await new SpotifyService(accessToken).addToQueue(trackUri(next), session.activeDeviceId);
+  } catch (error) {
+    console.error(`[Playback] Could not queue the next track for session ${session.id}:`, errorDetails(error));
+    return;
+  }
   session.deviceUpcoming = [next];
+  await store.set(session.id, session);
 }
 
 async function finishTrackStart(
@@ -54,8 +61,8 @@ async function finishTrackStart(
   session.queue = normalizeQueue(session.queue);
   session.updatedAt = now;
   await checkAndRepopulateQueue(session, store);
-  await topUpDevice(session, accessToken);
   await store.set(session.id, session);
+  await topUpDevice(session, store, accessToken);
   await broadcastPlayback(session.id, store);
 }
 
@@ -141,7 +148,10 @@ export async function syncWithDevice(
   if (!state?.item || !isSessionDevice(session, state)) return "ignored";
 
   const trackId = state.item.id;
-  if (trackId === session.nowPlaying.trackId) return "ignored";
+  if (trackId === session.nowPlaying.trackId) {
+    await topUpDevice(session, store, accessToken);
+    return "ignored";
+  }
 
   if (session.queue[0]?.track.id === trackId) {
     await advanceTo(session, store, accessToken, trackId, now);

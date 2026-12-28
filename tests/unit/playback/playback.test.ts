@@ -101,6 +101,33 @@ describe('syncWithDevice', () => {
     expect((await store.get(session.id))?.deviceUpcoming).toEqual(['c']);
   });
 
+  it('still saves the advance when Spotify refuses to queue the next track', async () => {
+    const store = new InMemoryStore();
+    const session = playingSession({ deviceUpcoming: ['b'] });
+    await store.set(session.id, session);
+    deviceReports('b');
+    vi.mocked(SpotifyService.prototype.addToQueue).mockRejectedValueOnce(new Error('Spotify unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await syncWithDevice(structuredClone(session), store, 'owner-token', NOW)).toBe('advanced');
+
+    const saved = await store.get(session.id);
+    expect(saved?.nowPlaying?.trackId).toBe('b');
+    expect(saved?.queue.map((item) => item.track.id)).toEqual(['c', 'd', 'e', 'f']);
+    expect(saved?.deviceUpcoming).toEqual([]);
+  });
+
+  it('queues the next track on a later sync after an earlier attempt failed', async () => {
+    const store = new InMemoryStore();
+    const session = playingSession({ nowPlaying: { trackId: 'b', startedAt: NOW - 60_000 }, queue: createMockQueue(['c', 'd']), deviceUpcoming: [] });
+    deviceReports('b');
+
+    expect(await syncWithDevice(session, store, 'owner-token', NOW)).toBe('ignored');
+
+    expect(SpotifyService.prototype.addToQueue).toHaveBeenCalledWith('spotify:track:c', 'tv');
+    expect((await store.get(session.id))?.deviceUpcoming).toEqual(['c']);
+  });
+
   it('puts the session queue back on the device when it plays something else', async () => {
     const store = new InMemoryStore();
     const session = playingSession();
