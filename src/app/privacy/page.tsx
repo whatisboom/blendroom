@@ -31,8 +31,8 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-white">What blendroom gets from Spotify</h2>
         <p>
           When you sign in with Spotify, blendroom receives your Spotify user ID, display name and
-          profile picture. blendroom does not use or store the picture. It asks Spotify for these
-          permissions:
+          profile picture. blendroom does not use the picture or store it on its server. It asks
+          Spotify for these permissions:
         </p>
         <ul className="list-disc pl-6 space-y-1">
           <li>
@@ -84,14 +84,18 @@ export default function PrivacyPage() {
           </li>
           <li>Right away, in every session you are in, when you press Disconnect below.</li>
         </ul>
+        <p>
+          One thing stays after you leave or disconnect: a track you added to the session queue as DJ
+          keeps your Spotify user ID next to it until the session expires.
+        </p>
         <p>Signing out removes the sign-in cookie from your browser.</p>
       </section>
 
       <section id="disconnect" className="space-y-3">
         <h2 className="text-xl font-semibold text-white">Disconnect</h2>
         <p>
-          Disconnect removes you from every session you are in, deletes everything listed above, and
-          signs you out. To also remove blendroom&apos;s permission from your Spotify account, open{" "}
+          Disconnect removes you from every session you are in, deletes everything listed above except that queue
+          attribution, and signs you out. To also remove blendroom&apos;s permission from your Spotify account, open{" "}
           <a href={SPOTIFY_APPS_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
             spotify.com/account/apps
           </a>
