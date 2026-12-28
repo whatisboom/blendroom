@@ -77,8 +77,9 @@ export default function PrivacyPage() {
         </ul>
         <p>
           Cookies: blendroom sets only its own sign-in cookies, which keep you signed in and protect
-          the sign-in flow. There are no third-party or tracking cookies. Signing out or pressing
-          Disconnect removes the cookie that keeps you signed in. The others are short-lived, and
+          the sign-in flow. It sets no third-party or tracking cookies; album art loads from
+          Spotify&apos;s image servers. Signing out or pressing Disconnect removes the cookie that keeps
+          you signed in. The others expire after a few minutes or when you close your browser, and
           clearing this site&apos;s data in your browser removes all of them.
         </p>
       </section>
