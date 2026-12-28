@@ -39,4 +39,9 @@ export interface SessionStore {
    * Get sessions by user ID (find all sessions a user is in)
    */
   getByUserId(userId: string): Promise<Session[]>;
+
+  /**
+   * Safe to call when the entry is already gone, including after delete()
+   */
+  unindexUser(sessionId: string, userId: string): Promise<void>;
 }

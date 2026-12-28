@@ -54,6 +54,8 @@ export class InMemoryStore implements SessionStore {
     );
   }
 
+  async unindexUser(): Promise<void> {}
+
   /** Expired sessions are deleted on access, matching Redis key expiry */
   private live(sessionId: string): Session | null {
     const session = this.sessions.get(sessionId);

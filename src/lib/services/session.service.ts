@@ -203,17 +203,17 @@ export class SessionService {
     // If no participants left, delete session
     if (session.participants.length === 0) {
       await this.store.delete(sessionId);
-      return;
+    } else {
+      if (session.settings.voteToSkip) {
+        session.settings.skipThreshold = Math.ceil(
+          session.participants.length / 2
+        );
+      }
+
+      await this.store.set(sessionId, session);
     }
 
-    // Update skip threshold
-    if (session.settings.voteToSkip) {
-      session.settings.skipThreshold = Math.ceil(
-        session.participants.length / 2
-      );
-    }
-
-    await this.store.set(sessionId, session);
+    await this.store.unindexUser(sessionId, userId);
   }
 
   /**

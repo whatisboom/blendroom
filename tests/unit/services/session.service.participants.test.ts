@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { setupSessionServiceTest } from './session.service.setup';
 import { createMockSession, createMockParticipant } from '../../factories/session.factory';
 
@@ -105,6 +105,27 @@ describe('SessionService - Participants', () => {
 
       const deletedSession = await store.get(session.id);
       expect(deletedSession).toBeNull();
+    });
+
+    it('removes the session from the leaver\'s index', async () => {
+      const service = getService();
+      const unindexUser = vi.spyOn(getStore(), 'unindexUser');
+      const session = await service.createSession('host-123', 'Host Name');
+      await service.joinSession(session.code, 'user-456', 'User Name');
+
+      await service.leaveSession(session.id, 'user-456');
+
+      expect(unindexUser).toHaveBeenCalledWith(session.id, 'user-456');
+    });
+
+    it('removes the index entry when the last participant leaves', async () => {
+      const service = getService();
+      const unindexUser = vi.spyOn(getStore(), 'unindexUser');
+      const session = await service.createSession('host-123', 'Host Name');
+
+      await service.leaveSession(session.id, 'host-123');
+
+      expect(unindexUser).toHaveBeenCalledWith(session.id, 'host-123');
     });
 
     it('transfers host when host leaves', async () => {

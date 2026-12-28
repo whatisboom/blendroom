@@ -152,6 +152,10 @@ export class RedisStore implements SessionStore {
     return sessions.filter((s): s is Session => s !== null);
   }
 
+  async unindexUser(sessionId: string, userId: string): Promise<void> {
+    await this.redis.srem(this.userPrefix + userId, sessionId);
+  }
+
   /**
    * Close the Redis connection (useful for cleanup)
    */

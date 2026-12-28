@@ -21,7 +21,7 @@ export async function POST() {
     const store = getStore();
     const sessionService = new SessionService(store, authSession.accessToken);
 
-    // The Redis user index keeps sessions the user already left, so check membership
+    // The user index can lag behind the session, so check membership
     const joined = (await store.getByUserId(userId)).filter((session) =>
       session.participants.some((p) => p.userId === userId)
     );
