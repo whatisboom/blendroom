@@ -1,5 +1,7 @@
 import { createSpotifyClient, spotifyRateLimiter } from "@/lib/utils/spotify-client";
-import type { SpotifyTrack, AudioFeatures, SpotifyArtist, Track, SpotifyDevice, PlaybackState } from "@/types";
+import { isSpotifyError } from "@/lib/utils/api-error-handler";
+import { SPOTIFY_SEARCH_MAX_LIMIT } from "@/lib/constants";
+import type { SpotifyTrack, SpotifyArtist, Track, SpotifyDevice, PlaybackState } from "@/types";
 
 /**
  * Options for play method
@@ -73,44 +75,13 @@ export class SpotifyService {
   }
 
   /**
-   * Get audio features for multiple tracks
-   */
-  async getAudioFeatures(trackIds: string[]): Promise<AudioFeatures[]> {
-    // Spotify API limit: 100 tracks per request
-    const chunks = this.chunkArray(trackIds, 100);
-    const allFeatures: AudioFeatures[] = [];
-
-    console.log(`Getting audio features for ${trackIds.length} tracks in ${chunks.length} chunks`);
-
-    for (const chunk of chunks) {
-      try {
-        const features = await spotifyRateLimiter.execute(async () => {
-          const client = createSpotifyClient(this.accessToken);
-          console.log(`Fetching audio features for chunk of ${chunk.length} tracks`);
-          const response = await client.getAudioFeaturesForTracks(chunk);
-          console.log(`Successfully fetched audio features for ${chunk.length} tracks`);
-          return response.body.audio_features.filter((f: AudioFeatures | null): f is AudioFeatures => f !== null);
-        });
-        allFeatures.push(...features);
-      } catch (error) {
-        console.error(`Error fetching audio features for chunk:`, error);
-        // Log track IDs for debugging
-        console.error(`Track IDs that failed:`, chunk);
-        throw error;
-      }
-    }
-
-    console.log(`Successfully retrieved ${allFeatures.length} audio features`);
-    return allFeatures;
-  }
-
-  /**
    * Search for tracks
    */
-  async searchTracks(query: string, limit = 20): Promise<SpotifyTrack[]> {
+  async searchTracks(query: string, limit = SPOTIFY_SEARCH_MAX_LIMIT): Promise<SpotifyTrack[]> {
+    const cappedLimit = Math.min(Math.max(1, limit), SPOTIFY_SEARCH_MAX_LIMIT);
     return spotifyRateLimiter.execute(async () => {
       const client = createSpotifyClient(this.accessToken);
-      const response = await client.searchTracks(query, { limit });
+      const response = await client.searchTracks(query, { limit: cappedLimit });
       const items = response.body.tracks?.items;
       if (!Array.isArray(items)) {
         return [];
@@ -120,33 +91,20 @@ export class SpotifyService {
   }
 
   /**
-   * Search for tracks by artist ID
+   * Get a single track by ID. Returns null when Spotify has no such track.
    */
-  async searchTracksByArtist(artistId: string, limit = 20): Promise<Track[]> {
+  async getTrack(trackId: string): Promise<Track | null> {
     return spotifyRateLimiter.execute(async () => {
       const client = createSpotifyClient(this.accessToken);
-      const response = await client.getArtistTopTracks(artistId, "US");
-      const tracks = response.body.tracks;
-      if (!Array.isArray(tracks)) {
-        return [];
+      try {
+        const response = await client.getTrack(trackId);
+        return response.body;
+      } catch (error) {
+        if (isSpotifyError(error) && error.statusCode === 404) {
+          return null;
+        }
+        throw error;
       }
-      return tracks.slice(0, limit);
-    });
-  }
-
-  /**
-   * Search for tracks by genre using search query
-   */
-  async searchTracksByGenre(genre: string, limit = 20): Promise<Track[]> {
-    return spotifyRateLimiter.execute(async () => {
-      const client = createSpotifyClient(this.accessToken);
-      const query = `genre:"${genre}"`;
-      const response = await client.searchTracks(query, { limit });
-      const items = response.body.tracks?.items;
-      if (!Array.isArray(items)) {
-        return [];
-      }
-      return items;
     });
   }
 
@@ -251,16 +209,5 @@ export class SpotifyService {
       if (deviceId) options.device_id = deviceId;
       await client.addToQueue(trackUri, options);
     });
-  }
-
-  /**
-   * Helper: Chunk array into smaller arrays
-   */
-  private chunkArray<T>(array: T[], size: number): T[][] {
-    const chunks: T[][] = [];
-    for (let i = 0; i < array.length; i += size) {
-      chunks.push(array.slice(i, i + size));
-    }
-    return chunks;
   }
 }

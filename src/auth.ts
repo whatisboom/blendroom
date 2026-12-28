@@ -1,33 +1,25 @@
 import { type NextAuthOptions } from "next-auth";
 import { type JWT } from "next-auth/jwt";
 import SpotifyProvider from "next-auth/providers/spotify";
+import { refreshSpotifyToken } from "@/lib/spotify/token";
 
 /**
  * Spotify scopes needed for the app:
- * - user-read-email: Read user email
- * - user-read-private: Read user profile
  * - user-top-read: Get user's top tracks and artists
  * - user-read-playback-state: Read playback state
  * - user-modify-playback-state: Control playback
- * - streaming: Web Playback SDK
+ * - user-read-currently-playing: Read the current track
  */
 const SPOTIFY_SCOPES = [
-  "user-read-email",
-  "user-read-private",
   "user-top-read",
   "user-read-playback-state",
   "user-modify-playback-state",
-  "streaming",
   "user-read-currently-playing",
 ].join(" ");
 
-// Validate required environment variables at module load
-const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID;
-const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET;
-
-if (!SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) {
-  throw new Error('Missing required Spotify credentials in environment variables');
-}
+// server.ts refuses to start without these; `next build` imports this module with no secrets present
+const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID ?? "";
+const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET ?? "";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -80,40 +72,19 @@ export const authOptions: NextAuthOptions = {
   },
 };
 
-/**
- * Refresh the Spotify access token
- */
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
-    if (typeof token.refreshToken !== 'string') {
-      throw new Error('No refresh token available');
+    if (typeof token.refreshToken !== "string") {
+      throw new Error("No refresh token available");
     }
 
-    const response = await fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: `Basic ${Buffer.from(
-          `${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`
-        ).toString("base64")}`,
-      },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: token.refreshToken,
-      }),
-    });
-
-    const refreshedTokens = await response.json();
-
-    if (!response.ok) {
-      throw refreshedTokens;
-    }
+    const refreshed = await refreshSpotifyToken(token.refreshToken);
 
     return {
       ...token,
-      accessToken: refreshedTokens.access_token,
-      accessTokenExpires: Date.now() + refreshedTokens.expires_in * 1000,
-      refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
+      accessToken: refreshed.accessToken,
+      accessTokenExpires: refreshed.expiresAt,
+      refreshToken: refreshed.refreshToken,
     };
   } catch (error) {
     console.error("Error refreshing access token:", error);

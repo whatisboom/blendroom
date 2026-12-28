@@ -2,43 +2,47 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SpotifyService } from '@/lib/services/spotify.service';
 import { createSpotifyClient, spotifyRateLimiter } from '@/lib/utils/spotify-client';
 import { createMockSpotifyTrack } from '../../factories/spotify.factory';
-import type { SpotifyArtist, AudioFeatures, SpotifyDevice } from '@/types';
+import type { SpotifyArtist, SpotifyDevice } from '@/types';
 
-// Mock the spotify client
+const clientRef = vi.hoisted(() => {
+  const ref: { current: unknown } = { current: undefined };
+  return ref;
+});
+
 vi.mock('@/lib/utils/spotify-client', () => ({
-  createSpotifyClient: vi.fn(),
+  createSpotifyClient: vi.fn(() => clientRef.current),
   spotifyRateLimiter: {
     execute: vi.fn((fn) => fn()),
   },
 }));
 
+function createMockClient() {
+  return {
+    getMyTopTracks: vi.fn(),
+    getMyTopArtists: vi.fn(),
+    searchTracks: vi.fn(),
+    getTrack: vi.fn(),
+    getMyDevices: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    skipToNext: vi.fn(),
+    getMyCurrentPlaybackState: vi.fn(),
+    transferMyPlayback: vi.fn(),
+    addToQueue: vi.fn(),
+  };
+}
+
 describe('SpotifyService', () => {
   let service: SpotifyService;
-  let mockClient: Record<string, unknown>;
+  let mockClient: ReturnType<typeof createMockClient>;
   const TEST_ACCESS_TOKEN = 'test-token';
 
   const createMockArtist = (id: string): SpotifyArtist => ({
     id,
     name: `Artist ${id}`,
     external_urls: { spotify: `https://spotify.com/artist/${id}` },
+    uri: `spotify:artist:${id}`,
     genres: ['rock'],
-  });
-
-  const createMockAudioFeatures = (id: string): AudioFeatures => ({
-    id,
-    danceability: 0.5,
-    energy: 0.6,
-    valence: 0.7,
-    tempo: 120,
-    acousticness: 0.3,
-    instrumentalness: 0.1,
-    liveness: 0.2,
-    loudness: -5,
-    speechiness: 0.05,
-    key: 0,
-    mode: 1,
-    time_signature: 4,
-    duration_ms: 180000,
   });
 
   const createMockDevice = (id: string): SpotifyDevice => ({
@@ -53,21 +57,8 @@ describe('SpotifyService', () => {
 
   beforeEach(() => {
     service = new SpotifyService(TEST_ACCESS_TOKEN);
-    mockClient = {
-      getMyTopTracks: vi.fn(),
-      getMyTopArtists: vi.fn(),
-      getAudioFeaturesForTracks: vi.fn(),
-      searchTracks: vi.fn(),
-      getArtistTopTracks: vi.fn(),
-      getMyDevices: vi.fn(),
-      play: vi.fn(),
-      pause: vi.fn(),
-      skipToNext: vi.fn(),
-      getMyCurrentPlaybackState: vi.fn(),
-      transferMyPlayback: vi.fn(),
-      addToQueue: vi.fn(),
-    };
-    vi.mocked(createSpotifyClient).mockReturnValue(mockClient);
+    mockClient = createMockClient();
+    clientRef.current = mockClient;
     vi.clearAllMocks();
   });
 
@@ -145,71 +136,6 @@ describe('SpotifyService', () => {
     });
   });
 
-  describe('getAudioFeatures', () => {
-    it('fetches audio features for tracks', async () => {
-      const trackIds = ['track-1', 'track-2', 'track-3'];
-      const mockFeatures = trackIds.map(createMockAudioFeatures);
-
-      vi.mocked(mockClient.getAudioFeaturesForTracks).mockResolvedValue({
-        body: { audio_features: mockFeatures },
-      });
-
-      const features = await service.getAudioFeatures(trackIds);
-
-      expect(mockClient.getAudioFeaturesForTracks).toHaveBeenCalledWith(trackIds);
-      expect(features).toEqual(mockFeatures);
-    });
-
-    it('chunks large requests into batches of 100', async () => {
-      const trackIds = Array.from({ length: 250 }, (_, i) => `track-${i}`);
-      const mockFeatures = trackIds.map(createMockAudioFeatures);
-
-      // Mock each chunk call
-      vi.mocked(mockClient.getAudioFeaturesForTracks)
-        .mockResolvedValueOnce({
-          body: { audio_features: mockFeatures.slice(0, 100) },
-        })
-        .mockResolvedValueOnce({
-          body: { audio_features: mockFeatures.slice(100, 200) },
-        })
-        .mockResolvedValueOnce({
-          body: { audio_features: mockFeatures.slice(200, 250) },
-        });
-
-      const features = await service.getAudioFeatures(trackIds);
-
-      expect(mockClient.getAudioFeaturesForTracks).toHaveBeenCalledTimes(3);
-      expect(features).toHaveLength(250);
-    });
-
-    it('filters out null audio features', async () => {
-      const trackIds = ['track-1', 'track-2', 'track-3'];
-      const mockFeatures = [
-        createMockAudioFeatures('track-1'),
-        null,
-        createMockAudioFeatures('track-3'),
-      ];
-
-      vi.mocked(mockClient.getAudioFeaturesForTracks).mockResolvedValue({
-        body: { audio_features: mockFeatures },
-      });
-
-      const features = await service.getAudioFeatures(trackIds);
-
-      expect(features).toHaveLength(2);
-      expect(features.every((f) => f !== null)).toBe(true);
-    });
-
-    it('throws error on failure and logs track IDs', async () => {
-      const trackIds = ['track-1', 'track-2'];
-      const error = new Error('API Error');
-
-      vi.mocked(mockClient.getAudioFeaturesForTracks).mockRejectedValue(error);
-
-      await expect(service.getAudioFeatures(trackIds)).rejects.toThrow('API Error');
-    });
-  });
-
   describe('searchTracks', () => {
     it('searches for tracks with default limit', async () => {
       const mockTracks = [createMockSpotifyTrack({ id: 'track-1' })];
@@ -220,20 +146,30 @@ describe('SpotifyService', () => {
 
       const tracks = await service.searchTracks('test query');
 
-      expect(mockClient.searchTracks).toHaveBeenCalledWith('test query', { limit: 20 });
+      expect(mockClient.searchTracks).toHaveBeenCalledWith('test query', { limit: 10 });
       expect(tracks).toEqual(mockTracks);
     });
 
-    it('accepts custom limit', async () => {
+    it('accepts a smaller limit', async () => {
       const mockTracks = [createMockSpotifyTrack({ id: 'track-1' })];
 
       vi.mocked(mockClient.searchTracks).mockResolvedValue({
         body: { tracks: { items: mockTracks } },
       });
 
+      await service.searchTracks('test query', 5);
+
+      expect(mockClient.searchTracks).toHaveBeenCalledWith('test query', { limit: 5 });
+    });
+
+    it('caps the limit at the Spotify maximum of 10', async () => {
+      vi.mocked(mockClient.searchTracks).mockResolvedValue({
+        body: { tracks: { items: [] } },
+      });
+
       await service.searchTracks('test query', 50);
 
-      expect(mockClient.searchTracks).toHaveBeenCalledWith('test query', { limit: 50 });
+      expect(mockClient.searchTracks).toHaveBeenCalledWith('test query', { limit: 10 });
     });
 
     it('returns empty array when no tracks found', async () => {
@@ -247,60 +183,27 @@ describe('SpotifyService', () => {
     });
   });
 
-  describe('searchTracksByArtist', () => {
-    it('fetches artist top tracks', async () => {
-      const mockTracks = [
-        createMockSpotifyTrack({ id: 'track-1' }),
-        createMockSpotifyTrack({ id: 'track-2' }),
-      ];
+  describe('getTrack', () => {
+    it('returns the track', async () => {
+      const mockTrack = createMockSpotifyTrack({ id: 'track-1' });
+      vi.mocked(mockClient.getTrack).mockResolvedValue({ body: mockTrack });
 
-      vi.mocked(mockClient.getArtistTopTracks).mockResolvedValue({
-        body: { tracks: mockTracks },
-      });
+      const track = await service.getTrack('track-1');
 
-      const tracks = await service.searchTracksByArtist('artist-1');
-
-      expect(mockClient.getArtistTopTracks).toHaveBeenCalledWith('artist-1', 'US');
-      expect(tracks).toEqual(mockTracks);
+      expect(mockClient.getTrack).toHaveBeenCalledWith('track-1');
+      expect(track).toEqual(mockTrack);
     });
 
-    it('respects limit parameter', async () => {
-      const mockTracks = Array.from({ length: 10 }, (_, i) =>
-        createMockSpotifyTrack({ id: `track-${i}` })
-      );
+    it('returns null when Spotify answers 404', async () => {
+      vi.mocked(mockClient.getTrack).mockRejectedValue({ statusCode: 404 });
 
-      vi.mocked(mockClient.getArtistTopTracks).mockResolvedValue({
-        body: { tracks: mockTracks },
-      });
-
-      const tracks = await service.searchTracksByArtist('artist-1', 5);
-
-      expect(tracks).toHaveLength(5);
-    });
-  });
-
-  describe('searchTracksByGenre', () => {
-    it('searches tracks by genre', async () => {
-      const mockTracks = [createMockSpotifyTrack({ id: 'track-1' })];
-
-      vi.mocked(mockClient.searchTracks).mockResolvedValue({
-        body: { tracks: { items: mockTracks } },
-      });
-
-      const tracks = await service.searchTracksByGenre('rock');
-
-      expect(mockClient.searchTracks).toHaveBeenCalledWith('genre:"rock"', { limit: 20 });
-      expect(tracks).toEqual(mockTracks);
+      await expect(service.getTrack('missing')).resolves.toBeNull();
     });
 
-    it('returns empty array when no tracks found', async () => {
-      vi.mocked(mockClient.searchTracks).mockResolvedValue({
-        body: { tracks: undefined },
-      });
+    it('rethrows other Spotify errors', async () => {
+      vi.mocked(mockClient.getTrack).mockRejectedValue({ statusCode: 429 });
 
-      const tracks = await service.searchTracksByGenre('unknown-genre');
-
-      expect(tracks).toEqual([]);
+      await expect(service.getTrack('track-1')).rejects.toEqual({ statusCode: 429 });
     });
   });
 

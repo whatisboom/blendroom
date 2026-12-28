@@ -23,7 +23,6 @@ export function LogRocketProvider({ children }: { children: React.ReactNode }) {
     if (status === "authenticated" && session?.user) {
       identifyUser(session.user.id, {
         name: session.user.name,
-        email: session.user.email,
         spotifyId: session.user.spotifyId,
       });
     }

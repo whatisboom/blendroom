@@ -41,6 +41,7 @@ interface Session {
     name: string;
     isHost: boolean;
     isDJ: boolean;
+    sharesTaste: boolean;
   }>;
   djs: string[];
   settings: {
@@ -93,7 +94,7 @@ export default function SessionPage({
       if (!session?.activeDeviceId) return;
 
       try {
-        const response = await fetch("/api/playback/state");
+        const response = await fetch(`/api/playback/state?sessionId=${encodeURIComponent(resolvedParams.id)}`);
         if (!response.ok) return;
 
         const data = await response.json();
@@ -220,7 +221,7 @@ export default function SessionPage({
 
     const fetchPlaybackState = async () => {
       try {
-        const response = await fetch("/api/playback/state");
+        const response = await fetch(`/api/playback/state?sessionId=${encodeURIComponent(resolvedParams.id)}`);
 
         if (!response.ok) {
           return;
@@ -502,8 +503,7 @@ export default function SessionPage({
   };
 
   const handleTrackAdded = () => {
-    // Show success toast
-    toast.success("Track added to queue");
+    toast.success(isUserDJ ? "Track added to queue" : "Suggestion added to the blend");
     // Refresh session (queue will also update via WebSocket)
     fetchSession();
 
@@ -669,14 +669,12 @@ export default function SessionPage({
           <div className="card lg:col-span-2">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-semibold">Queue</h2>
-              {isUserDJ && (
-                <button
-                  onClick={() => setIsAddTrackModalOpen(true)}
-                  className="text-sm px-4 py-2 bg-spotify-green hover:bg-green-600 text-white rounded-lg transition-colors"
-                >
-                  Add Track
-                </button>
-              )}
+              <button
+                onClick={() => setIsAddTrackModalOpen(true)}
+                className="text-sm px-4 py-2 bg-spotify-green hover:bg-green-600 text-white rounded-lg transition-colors"
+              >
+                {isUserDJ ? "Add Track" : "Suggest Track"}
+              </button>
             </div>
 
             {session.queue.length === 0 ? (
@@ -709,8 +707,11 @@ export default function SessionPage({
                   <div>
                     <div className="font-medium">{participant.name}</div>
                     <div className="text-xs text-gray-400">
-                      {participant.isHost && "Host • "}
-                      {participant.isDJ && "DJ"}
+                      {[
+                        participant.isHost && "Host",
+                        participant.isDJ && "DJ",
+                        participant.sharesTaste && "Taste in the blend",
+                      ].filter(Boolean).join(" • ")}
                     </div>
                   </div>
 
@@ -741,6 +742,7 @@ export default function SessionPage({
           onClose={() => setIsAddTrackModalOpen(false)}
           sessionId={session.id}
           onTrackAdded={handleTrackAdded}
+          mode={isUserDJ ? "add" : "suggest"}
         />
       )}
 

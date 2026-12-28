@@ -2,34 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
-import { SessionService } from "@/lib/services/session.service";
-import { handleTrackCompletion } from "@/lib/utils/playback";
+import { authorizePlayback, playbackErrorResponse } from "@/lib/playback/request";
+import { withSessionLock } from "@/lib/session/lock";
+import { syncWithDevice } from "@/lib/utils/playback";
 import { z } from "zod";
 
 const trackChangeSchema = z.object({
   sessionId: z.string().min(1),
-  trackId: z.string().min(1),
+  trackId: z.string().min(1).optional(),
 });
 
 /**
  * POST /api/playback/track-change
- * Handle natural track progression - remove played track from queue
+ * A participant saw the device move to a new track; the server checks the device itself
  */
 export async function POST(req: NextRequest) {
   try {
-    // Check authentication
     const session = await getServerSession(authOptions);
     if (!session || !session.accessToken) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Parse and validate request body
-    const body = await req.json();
+    const body: unknown = await req.json();
     const validation = trackChangeSchema.safeParse(body);
-
     if (!validation.success) {
       return NextResponse.json(
         { error: "Invalid request body", details: validation.error.errors },
@@ -37,39 +32,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { sessionId, trackId } = validation.data;
-
-    // Get session
+    const { sessionId } = validation.data;
     const store = getStore();
-    const sessionService = new SessionService(store, session.accessToken);
-    const targetSession = await sessionService.getSession(sessionId);
+    const userId = session.user.id;
 
-    if (!targetSession) {
-      return NextResponse.json(
-        { error: "Session not found" },
-        { status: 404 }
-      );
-    }
+    return await withSessionLock(sessionId, async () => {
+      const access = await authorizePlayback(store, sessionId, userId, "participant");
+      if (!access.ok) return access.response;
 
-    // Handle track completion if it's the first track in queue
-    if (targetSession.queue.length > 0 && targetSession.queue[0].track.id === trackId) {
-      await handleTrackCompletion(sessionId, targetSession, store, session.accessToken);
-    }
-
-    return NextResponse.json({ success: true });
+      const outcome = await syncWithDevice(access.session, store, access.accessToken);
+      return NextResponse.json({ success: true, outcome });
+    });
   } catch (error) {
-    console.error("Error handling track change:", error);
-
-    if (error instanceof Error) {
-      return NextResponse.json(
-        { error: error.message },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return playbackErrorResponse(error, "Playback Track Change");
   }
 }

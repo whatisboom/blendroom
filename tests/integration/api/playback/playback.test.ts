@@ -1,1059 +1,340 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+import { getServerSession, type Session as AuthSession } from 'next-auth';
+import { getToken } from 'next-auth/jwt';
+import { GET as StateGET } from '@/app/api/playback/state/route';
 import { POST as PlayPOST } from '@/app/api/playback/play/route';
 import { POST as PausePOST } from '@/app/api/playback/pause/route';
 import { POST as SkipPOST } from '@/app/api/playback/skip/route';
+import { POST as PlayFromQueuePOST } from '@/app/api/playback/play-from-queue/route';
+import { POST as TrackChangePOST } from '@/app/api/playback/track-change/route';
 import { POST as InitPOST } from '@/app/api/playback/init/route';
-import { getServerSession } from 'next-auth';
-import { SessionService } from '@/lib/services/session.service';
+import { getStore } from '@/lib/session';
 import { SpotifyService } from '@/lib/services/spotify.service';
-import { createMockSession } from '../../../factories/session.factory';
-import { createMockSpotifyTrack, createMockSpotifyDevice, createMockSpotifyDevices } from '../../../factories/spotify.factory';
-import { NextRequest } from 'next/server';
+import { createMockParticipant, createMockSession } from '../../../factories/session.factory';
+import { createMockQueue } from '../../../factories/queue.factory';
+import { createMockSpotifyDevice, createMockSpotifyTrack } from '../../../factories/spotify.factory';
+import type { PlaybackState, Session } from '@/types';
 
-// Mock dependencies
-vi.mock('next-auth', () => ({
-  getServerSession: vi.fn(),
-}));
-
-vi.mock('@/lib/session', () => ({
-  getStore: vi.fn(() => ({
-    get: vi.fn(),
-    set: vi.fn(),
-    delete: vi.fn(),
-  })),
-}));
-
-vi.mock('@/lib/services/session.service');
+vi.mock('next-auth', () => ({ getServerSession: vi.fn() }));
+vi.mock('next-auth/jwt', () => ({ getToken: vi.fn() }));
+vi.mock('@/lib/session', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/session')>();
+  const store = new actual.InMemoryStore();
+  return { ...actual, getStore: () => store };
+});
 vi.mock('@/lib/services/spotify.service');
+vi.mock('@/lib/websocket/server', () => ({ broadcastToSession: vi.fn() }));
+vi.mock('@/lib/queue-auto-repopulate', () => ({ checkAndRepopulateQueue: vi.fn() }));
+vi.mock('@/lib/playback/monitor', () => ({ ensurePlaybackMonitor: vi.fn(), stopPlaybackMonitor: vi.fn() }));
 
-vi.mock('@/lib/websocket/server', () => ({
-  broadcastToSession: vi.fn(),
-}));
+const HOST = 'host';
+const GUEST = 'guest';
 
-vi.mock('@/lib/queue-auto-repopulate', () => ({
-  checkAndRepopulateQueue: vi.fn(),
-}));
+function signIn(userId: string | null) {
+  const authSession: AuthSession | null = userId
+    ? { user: { id: userId, spotifyId: userId }, accessToken: `${userId}-token`, expires: '2099-01-01' }
+    : null;
+  vi.mocked(getServerSession).mockResolvedValue(authSession);
+}
+
+async function saveSession(overrides?: Partial<Session>): Promise<Session> {
+  const session = createMockSession({
+    hostId: HOST,
+    djs: [HOST],
+    participants: [
+      createMockParticipant({ userId: HOST, isHost: true, isDJ: true }),
+      createMockParticipant({ userId: GUEST }),
+    ],
+    activeDeviceId: 'tv',
+    activeDeviceName: 'TV',
+    playbackOwner: { userId: HOST, accessToken: 'owner-token', refreshToken: 'rt', expiresAt: Date.now() + 3_600_000 },
+    queue: createMockQueue(['b', 'c', 'd']),
+    nowPlaying: { trackId: 'a', startedAt: Date.now() - 60_000 },
+    playedTracks: ['a'],
+    ...overrides,
+  });
+  await getStore().set(session.id, session);
+  return session;
+}
+
+function post(path: string, body: unknown) {
+  return new NextRequest(`https://dev.local:3000${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+function playbackState(trackId: string, isPlaying: boolean): PlaybackState {
+  return {
+    is_playing: isPlaying,
+    progress_ms: 1000,
+    item: createMockSpotifyTrack({ id: trackId }),
+    device: createMockSpotifyDevice({ id: 'tv' }),
+    shuffle_state: false,
+    repeat_state: 'off',
+  };
+}
+
+function tokensUsed(): unknown[] {
+  return vi.mocked(SpotifyService).mock.calls.map((call) => call[0]);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue(playbackState('a', true));
+});
+
+describe('GET /api/playback/state', () => {
+  it('shows a guest what the session device plays, read with the owner\u2019s account', async () => {
+    const session = await saveSession();
+    signIn(GUEST);
+
+    const response = await StateGET(new NextRequest(`https://dev.local:3000/api/playback/state?sessionId=${session.id}`));
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.state.item.id).toBe('a');
+    expect(tokensUsed()).toEqual(['owner-token']);
+  });
+
+  it('hides what the owner plays on their other devices', async () => {
+    const session = await saveSession();
+    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
+      ...playbackState('podcast', true),
+      device: createMockSpotifyDevice({ id: 'phone', name: 'Phone' }),
+    });
+    signIn(GUEST);
+
+    const response = await StateGET(new NextRequest(`https://dev.local:3000/api/playback/state?sessionId=${session.id}`));
+
+    expect((await response.json()).state).toBeNull();
+  });
+
+  it('returns no state before a device is connected', async () => {
+    const session = await saveSession({ playbackOwner: undefined });
+    signIn(GUEST);
+
+    const response = await StateGET(new NextRequest(`https://dev.local:3000/api/playback/state?sessionId=${session.id}`));
+
+    expect((await response.json()).state).toBeNull();
+    expect(SpotifyService).not.toHaveBeenCalled();
+  });
+
+  it('refuses people outside the session', async () => {
+    const session = await saveSession();
+    signIn('stranger');
+
+    const response = await StateGET(new NextRequest(`https://dev.local:3000/api/playback/state?sessionId=${session.id}`));
+
+    expect(response.status).toBe(403);
+  });
+});
 
 describe('POST /api/playback/play', () => {
-  const mockAccessToken = 'mock-access-token';
-  const mockUserId = 'user-123';
-  const mockUserName = 'Test User';
-  const mockSessionId = 'session-123';
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  const createRequest = (body: unknown) => {
-    return new NextRequest('http://localhost:3000/api/playback/play', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  };
-
-  it('returns 401 when not authenticated', async () => {
-    vi.mocked(getServerSession).mockResolvedValue(null);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
+  it('returns 401 when not signed in', async () => {
+    signIn(null);
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: 'x' }));
     expect(response.status).toBe(401);
-    expect(data.error).toBe('Unauthorized');
   });
 
-  it('returns 401 when session has no access token', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: undefined,
-    } as never);
+  it('refuses guests', async () => {
+    const session = await saveSession();
+    signIn(GUEST);
 
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(401);
-    expect(data.error).toBe('Unauthorized');
-  });
-
-  it('returns 400 when sessionId is missing', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    const request = createRequest({});
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Invalid request body');
-  });
-
-  it('returns 400 when sessionId is empty string', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    const request = createRequest({ sessionId: '' });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Invalid request body');
-  });
-
-  it('returns 404 when session not found', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(null);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(404);
-    expect(data.error).toBe('Session not found');
-  });
-
-  it('returns 403 when user is not a DJ', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: ['other-user'],
-      participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: Date.now() },
-      ],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(false);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
 
     expect(response.status).toBe(403);
-    expect(data.error).toBe('Only DJs can control playback');
   });
 
-  it('returns 400 when queue is empty', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [],
-    });
+  it('asks for a device before anything can play', async () => {
+    const session = await saveSession({ playbackOwner: undefined });
+    signIn(HOST);
 
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
 
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
+    expect(response.status).toBe(409);
+  });
 
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
+  it('resumes the paused track instead of jumping to the next one', async () => {
+    const session = await saveSession();
+    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue(playbackState('a', false));
+    signIn(HOST);
+
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
+
+    expect((await response.json()).resumed).toBe(true);
+    expect(SpotifyService.prototype.play).toHaveBeenCalledWith('tv');
+    expect((await getStore().get(session.id))?.queue).toHaveLength(3);
+  });
+
+  it('starts the session queue on the owner\u2019s device', async () => {
+    const session = await saveSession({ nowPlaying: undefined });
+    signIn(HOST);
+
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
+
+    expect((await response.json()).resumed).toBe(false);
+    expect(SpotifyService.prototype.play).toHaveBeenCalledWith('tv', [
+      'spotify:track:b',
+      'spotify:track:c',
+      'spotify:track:d',
+    ]);
+    expect(tokensUsed().every((token) => token === 'owner-token')).toBe(true);
+    expect((await getStore().get(session.id))?.nowPlaying?.trackId).toBe('b');
+  });
+
+  it('returns 400 when there is nothing to play', async () => {
+    const session = await saveSession({ nowPlaying: undefined, queue: [] });
+    signIn(HOST);
+
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
 
     expect(response.status).toBe(400);
-    expect(data.error).toBe('Queue is empty');
   });
 
-  it('starts playback successfully with default device', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      activeDeviceId: 'device-123',
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
+  it('explains an offline device', async () => {
+    const session = await saveSession({ nowPlaying: undefined });
+    vi.mocked(SpotifyService.prototype.play).mockRejectedValueOnce({ statusCode: 404, body: { error: { message: 'Device not found' } } });
+    signIn(HOST);
 
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.play).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: true,
-      item: mockTrack,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.play).toHaveBeenCalledWith(
-      'device-123',
-      [`spotify:track:${mockTrack.id}`],
-      0
-    );
-  });
-
-  it('starts playback with custom device', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      activeDeviceId: 'device-123',
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.play).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: true,
-      item: mockTrack,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId, deviceId: 'custom-device' });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.play).toHaveBeenCalledWith(
-      'custom-device',
-      [`spotify:track:${mockTrack.id}`],
-      0
-    );
-  });
-
-  it('returns 404 when no active device found', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.play).mockRejectedValue({ statusCode: 404 });
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
+    const response = await PlayPOST(post('/api/playback/play', { sessionId: session.id }));
 
     expect(response.status).toBe(404);
-    expect(data.error).toContain('No active Spotify device found');
-  });
-
-  it('handles Spotify API errors', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.play).mockRejectedValue({
-      statusCode: 403,
-      body: { error: { message: 'Playback not available' } },
-    });
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(data.error).toBe('Playback not available');
-  });
-
-  it('handles unexpected errors', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.play).mockRejectedValue('Unexpected error');
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PlayPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(data.error).toBe('Internal server error');
+    expect((await response.json()).error).toMatch(/offline/);
   });
 });
 
 describe('POST /api/playback/pause', () => {
-  const mockAccessToken = 'mock-access-token';
-  const mockUserId = 'user-123';
-  const mockUserName = 'Test User';
-  const mockSessionId = 'session-123';
+  it('pauses the session device with the owner\u2019s account', async () => {
+    const session = await saveSession();
+    signIn(HOST);
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  const createRequest = (body: unknown) => {
-    return new NextRequest('http://localhost:3000/api/playback/pause', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  };
-
-  it('returns 401 when not authenticated', async () => {
-    vi.mocked(getServerSession).mockResolvedValue(null);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(401);
-    expect(data.error).toBe('Unauthorized');
-  });
-
-  it('returns 400 when sessionId is missing', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    const request = createRequest({});
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Invalid request body');
-  });
-
-  it('returns 404 when session not found', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(null);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(404);
-    expect(data.error).toBe('Session not found');
-  });
-
-  it('returns 403 when user is not a DJ', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: ['other-user'],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(false);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(data.error).toBe('Only DJs can control playback');
-  });
-
-  it('pauses playback successfully with default device', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      activeDeviceId: 'device-123',
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.pause).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: false,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
+    const response = await PausePOST(post('/api/playback/pause', { sessionId: session.id }));
 
     expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.pause).toHaveBeenCalledWith('device-123');
-  });
-
-  it('pauses playback with custom device', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.pause).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: false,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId, deviceId: 'custom-device' });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.pause).toHaveBeenCalledWith('custom-device');
-  });
-
-  it('handles Spotify API errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.pause).mockRejectedValue(new Error('Spotify error'));
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Spotify error');
-  });
-
-  it('handles unexpected errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.pause).mockRejectedValue('Unexpected error');
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await PausePOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(data.error).toBe('Internal server error');
+    expect(SpotifyService.prototype.pause).toHaveBeenCalledWith('tv');
+    expect(tokensUsed()[0]).toBe('owner-token');
   });
 });
 
 describe('POST /api/playback/skip', () => {
-  const mockAccessToken = 'mock-access-token';
-  const mockUserId = 'user-123';
-  const mockUserName = 'Test User';
-  const mockSessionId = 'session-123';
+  it('plays the next track of the session queue, not Spotify\u2019s own next', async () => {
+    const session = await saveSession();
+    signIn(HOST);
 
-  beforeEach(() => {
-    vi.clearAllMocks();
+    const response = await SkipPOST(post('/api/playback/skip', { sessionId: session.id }));
+
+    expect(response.status).toBe(200);
+    expect(SpotifyService.prototype.skipToNext).not.toHaveBeenCalled();
+    expect(SpotifyService.prototype.play).toHaveBeenCalledWith('tv', [
+      'spotify:track:b',
+      'spotify:track:c',
+      'spotify:track:d',
+    ]);
   });
 
-  const createRequest = (body: unknown) => {
-    return new NextRequest('http://localhost:3000/api/playback/skip', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  };
+  it('falls back to Spotify\u2019s next when the queue is empty', async () => {
+    const session = await saveSession({ queue: [] });
+    signIn(HOST);
 
-  it('returns 401 when not authenticated', async () => {
-    vi.mocked(getServerSession).mockResolvedValue(null);
+    await SkipPOST(post('/api/playback/skip', { sessionId: session.id }));
 
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
+    expect(SpotifyService.prototype.skipToNext).toHaveBeenCalledWith('tv');
+    expect((await getStore().get(session.id))?.nowPlaying).toBeUndefined();
+  });
+});
 
-    expect(response.status).toBe(401);
-    expect(data.error).toBe('Unauthorized');
+describe('POST /api/playback/play-from-queue', () => {
+  it('jumps to the chosen track and counts the ones before it as played', async () => {
+    const session = await saveSession();
+    signIn(HOST);
+
+    const response = await PlayFromQueuePOST(post('/api/playback/play-from-queue', { sessionId: session.id, position: 1 }));
+
+    expect(response.status).toBe(200);
+    const saved = await getStore().get(session.id);
+    expect(saved?.playedTracks).toEqual(['a', 'b', 'c']);
+    expect(saved?.queue.map((item) => item.track.id)).toEqual(['d']);
   });
 
-  it('returns 400 when sessionId is missing', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
+  it('rejects a position past the end of the queue', async () => {
+    const session = await saveSession();
+    signIn(HOST);
 
-    const request = createRequest({});
-    const response = await SkipPOST(request);
-    const data = await response.json();
+    const response = await PlayFromQueuePOST(post('/api/playback/play-from-queue', { sessionId: session.id, position: 3 }));
 
     expect(response.status).toBe(400);
-    expect(data.error).toBe('Invalid request body');
+  });
+});
+
+describe('POST /api/playback/track-change', () => {
+  it('advances the queue once however many participants report the change', async () => {
+    const session = await saveSession();
+    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue(playbackState('b', true));
+
+    signIn(GUEST);
+    const first = await TrackChangePOST(post('/api/playback/track-change', { sessionId: session.id, trackId: 'b' }));
+    signIn(HOST);
+    const second = await TrackChangePOST(post('/api/playback/track-change', { sessionId: session.id, trackId: 'b' }));
+
+    expect((await first.json()).outcome).toBe('advanced');
+    expect((await second.json()).outcome).toBe('ignored');
+    expect((await getStore().get(session.id))?.queue.map((item) => item.track.id)).toEqual(['c', 'd']);
   });
 
-  it('returns 404 when session not found', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
+  it('ignores a guest claiming the track changed when the device says otherwise', async () => {
+    const session = await saveSession();
+    signIn(GUEST);
 
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(null);
+    const response = await TrackChangePOST(post('/api/playback/track-change', { sessionId: session.id, trackId: 'made-up' }));
 
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(404);
-    expect(data.error).toBe('Session not found');
-  });
-
-  it('returns 403 when user is not a DJ', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: ['other-user'],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(false);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(data.error).toBe('Only DJs can skip tracks');
-  });
-
-  it('skips track successfully and clears skip votes', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      activeDeviceId: 'device-123',
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-      votes: {
-        skip: [
-          { userId: 'user-1', trackId: 'track-123', timestamp: Date.now() },
-          { userId: 'user-2', trackId: 'track-123', timestamp: Date.now() },
-        ],
-        like: [],
-      },
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      get: vi.fn().mockResolvedValue(mockSession),
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.skipToNext).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: true,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.skipToNext).toHaveBeenCalledWith('device-123');
-  });
-
-  it('skips track with custom device', async () => {
-    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [
-        {
-          track: mockTrack,
-          position: 0,
-          addedBy: mockUserId,
-          addedAt: Date.now(),
-          isStable: true,
-        },
-      ],
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      get: vi.fn().mockResolvedValue(mockSession),
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.skipToNext).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: true,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId, deviceId: 'custom-device' });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(SpotifyService.prototype.skipToNext).toHaveBeenCalledWith('custom-device');
-  });
-
-  it('handles empty queue gracefully', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-      queue: [],
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      get: vi.fn().mockResolvedValue(mockSession),
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.skipToNext).mockResolvedValue(undefined);
-    vi.mocked(SpotifyService.prototype.getPlaybackState).mockResolvedValue({
-      is_playing: true,
-    } as never);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-  });
-
-  it('handles Spotify API errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      get: vi.fn().mockResolvedValue(mockSession),
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.skipToNext).mockRejectedValue(new Error('Spotify error'));
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Spotify error');
-  });
-
-  it('handles unexpected errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      get: vi.fn().mockResolvedValue(mockSession),
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.skipToNext).mockRejectedValue('Unexpected error');
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await SkipPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(data.error).toBe('Internal server error');
+    expect((await response.json()).outcome).toBe('ignored');
+    expect(SpotifyService.prototype.play).not.toHaveBeenCalled();
+    expect((await getStore().get(session.id))?.queue).toHaveLength(3);
   });
 });
 
 describe('POST /api/playback/init', () => {
-  const mockAccessToken = 'mock-access-token';
-  const mockUserId = 'user-123';
-  const mockUserName = 'Test User';
-  const mockSessionId = 'session-123';
+  it('lists the DJ\u2019s devices when none is chosen', async () => {
+    const session = await saveSession({ playbackOwner: undefined });
+    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue([createMockSpotifyDevice({ id: 'tv' })]);
+    signIn(HOST);
 
-  beforeEach(() => {
-    vi.clearAllMocks();
+    const response = await InitPOST(post('/api/playback/init', { sessionId: session.id }));
+
+    expect((await response.json()).availableDevices.map((d: { id: string }) => d.id)).toEqual(['tv']);
+    expect((await getStore().get(session.id))?.playbackOwner).toBeUndefined();
   });
 
-  const createRequest = (body: unknown) => {
-    return new NextRequest('http://localhost:3000/api/playback/init', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+  it('makes the DJ who picks the device its playback account', async () => {
+    const session = await saveSession({ playbackOwner: undefined, activeDeviceId: undefined });
+    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue([createMockSpotifyDevice({ id: 'stereo', name: 'Stereo' })]);
+    vi.mocked(getToken).mockResolvedValue({ accessToken: 'host-token', refreshToken: 'host-refresh', accessTokenExpires: 123 });
+    signIn(HOST);
+
+    const response = await InitPOST(post('/api/playback/init', { sessionId: session.id, deviceId: 'stereo' }));
+
+    expect(response.status).toBe(200);
+    const saved = await getStore().get(session.id);
+    expect(saved?.activeDeviceId).toBe('stereo');
+    expect(saved?.playbackOwner).toEqual({
+      userId: HOST,
+      accessToken: 'host-token',
+      refreshToken: 'host-refresh',
+      expiresAt: 123,
     });
-  };
+  });
 
-  it('returns 401 when not authenticated', async () => {
-    vi.mocked(getServerSession).mockResolvedValue(null);
+  it('asks the DJ to sign in again when no refresh token is available', async () => {
+    const session = await saveSession({ playbackOwner: undefined });
+    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue([createMockSpotifyDevice({ id: 'tv' })]);
+    vi.mocked(getToken).mockResolvedValue(null);
+    signIn(HOST);
 
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
+    const response = await InitPOST(post('/api/playback/init', { sessionId: session.id, deviceId: 'tv' }));
 
     expect(response.status).toBe(401);
-    expect(data.error).toBe('Unauthorized');
-  });
-
-  it('returns 400 when sessionId is missing', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    const request = createRequest({});
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Invalid request body');
-  });
-
-  it('returns 404 when session not found', async () => {
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(null);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(404);
-    expect(data.error).toBe('Session not found');
-  });
-
-  it('returns 403 when user is not a DJ', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: ['other-user'],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(false);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(data.error).toBe('Only DJs can initialize playback');
-  });
-
-  it('returns 400 when no devices available', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue([]);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toContain('No active Spotify devices found');
-  });
-
-  it('returns available devices when deviceId not provided', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    const mockDevices = createMockSpotifyDevices(3);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue(mockDevices);
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.availableDevices).toHaveLength(3);
-    expect(data.availableDevices[0]).toHaveProperty('id');
-    expect(data.availableDevices[0]).toHaveProperty('name');
-    expect(data.availableDevices[0]).toHaveProperty('type');
-    expect(data.availableDevices[0]).toHaveProperty('is_active');
-  });
-
-  it('sets active device when deviceId provided', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    const mockDevice = createMockSpotifyDevice({
-      id: 'device-123',
-      name: 'Test Device',
-      type: 'Computer',
-    });
-
-    const { getStore } = await import('@/lib/session');
-    const mockStore = {
-      set: vi.fn(),
-    };
-    vi.mocked(getStore).mockReturnValue(mockStore as never);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue([mockDevice]);
-
-    const request = createRequest({ sessionId: mockSessionId, deviceId: 'device-123' });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.success).toBe(true);
-    expect(data.device).toEqual({
-      id: 'device-123',
-      name: 'Test Device',
-      type: 'Computer',
-    });
-  });
-
-  it('returns 404 when selected device not found', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    const mockDevices = createMockSpotifyDevices(2);
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockResolvedValue(mockDevices);
-
-    const request = createRequest({ sessionId: mockSessionId, deviceId: 'nonexistent-device' });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(404);
-    expect(data.error).toBe('Selected device not found');
-  });
-
-  it('handles Spotify API errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockRejectedValue(new Error('Spotify error'));
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Spotify error');
-  });
-
-  it('handles unexpected errors', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: [mockUserId],
-    });
-
-    vi.mocked(getServerSession).mockResolvedValue({
-      user: { id: mockUserId, name: mockUserName },
-      accessToken: mockAccessToken,
-    } as never);
-
-    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
-    vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getDevices).mockRejectedValue('Unexpected error');
-
-    const request = createRequest({ sessionId: mockSessionId });
-    const response = await InitPOST(request);
-    const data = await response.json();
-
-    expect(response.status).toBe(500);
-    expect(data.error).toBe('Internal server error');
   });
 });

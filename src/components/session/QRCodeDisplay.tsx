@@ -13,7 +13,7 @@ export default function QRCodeDisplay({
   size = 128,
   className = "",
 }: QRCodeDisplayProps) {
-  const joinUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/join?code=${sessionCode}`;
+  const joinUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/session/join?code=${sessionCode}`;
 
   return (
     <div className={`flex flex-col items-center gap-2 ${className}`}>

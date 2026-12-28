@@ -8,6 +8,7 @@ export function createMockParticipant(overrides?: Partial<Participant>): Partici
     joinedAt: Date.now(),
     isHost: false,
     isDJ: false,
+    sharesTaste: false,
     ...overrides,
   };
 }
@@ -41,6 +42,8 @@ export function createMockSession(overrides?: Partial<Session>): Session {
       skip: [],
       like: [],
     },
+    suggestedTracks: [],
+    likedTracks: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
     lastParticipantChange: Date.now(),

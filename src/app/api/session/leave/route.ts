@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
 
     if (updatedSession && updatedSession.participants.length > 0) {
       // Trigger background queue regeneration
-      triggerBackgroundRegeneration(sessionId, store, session.accessToken);
+      triggerBackgroundRegeneration(sessionId, store);
     } else {
       // Session was deleted (no participants left), cancel any pending regeneration
       cancelPendingRegeneration(sessionId);

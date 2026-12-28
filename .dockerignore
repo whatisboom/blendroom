@@ -1,0 +1,12 @@
+.git
+.next
+node_modules
+coverage
+certificates
+tests
+.env
+.env*.local
+*.pem
+.claude
+*.md
+now-playing.png

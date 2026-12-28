@@ -90,7 +90,7 @@ describe('POST /api/session/create', () => {
     expect(SessionService.prototype.createSession).toHaveBeenCalledWith(
       mockUserId,
       mockUserName,
-      {}
+      { shareTaste: false }
     );
   });
 
@@ -115,7 +115,7 @@ describe('POST /api/session/create', () => {
     expect(SessionService.prototype.createSession).toHaveBeenCalledWith(
       mockUserId,
       mockUserName,
-      { customCode: 'CUSTOM' }
+      { customCode: 'CUSTOM', shareTaste: false }
     );
   });
 
@@ -303,7 +303,7 @@ describe('POST /api/session/create', () => {
     expect(SessionService.prototype.createSession).toHaveBeenCalledWith(
       mockUserId,
       'Unknown',
-      {}
+      { shareTaste: false }
     );
   });
 
@@ -313,7 +313,7 @@ describe('POST /api/session/create', () => {
       code: 'ABC123',
       hostId: 'user-123',
       participants: [
-        { userId: 'user-123', name: 'Test User', isHost: true, isDJ: true },
+        { userId: 'user-123', name: 'Test User', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
       ],
       djs: ['user-123'],
       settings: {

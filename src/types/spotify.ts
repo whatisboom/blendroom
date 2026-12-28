@@ -41,29 +41,11 @@ export interface SpotifyTrack {
   preview_url: string | null;
 }
 
-export interface AudioFeatures {
-  id: string;
-  danceability: number;       // 0-1
-  energy: number;              // 0-1
-  valence: number;             // 0-1 (happiness/positivity)
-  tempo: number;               // BPM
-  acousticness: number;        // 0-1
-  instrumentalness: number;    // 0-1
-  speechiness: number;         // 0-1
-  loudness: number;            // dB
-  key: number;                 // 0-11 (pitch class)
-  mode: number;                // 0 or 1 (minor or major)
-  time_signature: number;      // 3-7
-}
-
-export interface Track extends SpotifyTrack {
-  audioFeatures?: AudioFeatures;
-}
+export type Track = SpotifyTrack;
 
 export interface SpotifyUser {
   id: string;
   display_name: string;
-  email?: string;
   images: SpotifyImage[];
   external_urls: {
     spotify: string;

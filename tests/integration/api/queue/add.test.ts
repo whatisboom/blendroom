@@ -6,6 +6,7 @@ import { SpotifyService } from '@/lib/services/spotify.service';
 import { createMockSession } from '../../../factories/session.factory';
 import { createMockSpotifyTrack } from '../../../factories/spotify.factory';
 import { NextRequest } from 'next/server';
+import { triggerBackgroundRegeneration } from '@/lib/queue-background-regen';
 
 // Mock dependencies
 vi.mock('next-auth', () => ({
@@ -27,6 +28,10 @@ vi.mock('@/lib/websocket/server', () => ({
   broadcastToSession: vi.fn(),
 }));
 
+vi.mock('@/lib/queue-background-regen', () => ({
+  triggerBackgroundRegeneration: vi.fn(),
+}));
+
 describe('POST /api/queue/[sessionId]/add', () => {
   const mockAccessToken = 'mock-access-token';
   const mockUserId = 'user-123';
@@ -35,6 +40,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(SessionService.prototype.isParticipant).mockReturnValue(true);
   });
 
   const createRequest = (sessionId: string, body: unknown) => {
@@ -100,14 +106,28 @@ describe('POST /api/queue/[sessionId]/add', () => {
     expect(data.error).toBe('Session not found');
   });
 
-  it('returns 403 when user is not a DJ', async () => {
-    const mockSession = createMockSession({
-      id: mockSessionId,
-      djs: ['other-user'],
-      participants: [
-        { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false },
-      ],
-    });
+  it('returns 403 when user is not in the session', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: mockUserId, name: mockUserName },
+      accessToken: mockAccessToken,
+    } as never);
+
+    vi.mocked(SessionService.prototype.getSession).mockResolvedValue(
+      createMockSession({ id: mockSessionId })
+    );
+    vi.mocked(SessionService.prototype.isParticipant).mockReturnValue(false);
+
+    const request = createRequest(mockSessionId, { trackId: 'track-123' });
+    const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
+    const data = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(data.error).toBe('Not a participant of this session');
+  });
+
+  it('turns a guest pick into a suggestion for the blend instead of queueing it', async () => {
+    const mockSession = createMockSession({ id: mockSessionId, djs: ['other-user'] });
+    const mockTrack = createMockSpotifyTrack({ id: 'track-123' });
 
     vi.mocked(getServerSession).mockResolvedValue({
       user: { id: mockUserId, name: mockUserName },
@@ -116,13 +136,17 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(false);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
     const data = await response.json();
 
-    expect(response.status).toBe(403);
-    expect(data.error).toBe('Only DJs can add tracks');
+    expect(response.status).toBe(200);
+    expect(data.suggested.track.id).toBe('track-123');
+    expect(mockSession.queue).toHaveLength(0);
+    expect(mockSession.suggestedTracks.map((s) => s.userId)).toEqual([mockUserId]);
+    expect(triggerBackgroundRegeneration).toHaveBeenCalledWith(mockSessionId, expect.anything());
   });
 
   it('returns 404 when track not found on Spotify', async () => {
@@ -138,7 +162,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(null);
 
     const request = createRequest(mockSessionId, { trackId: 'nonexistent' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -164,7 +188,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -204,7 +228,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -236,7 +260,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
@@ -254,7 +278,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
     expect(data.added).toHaveProperty('isStable');
   });
 
-  it('searches Spotify with correct query format', async () => {
+  it('looks the track up by ID', async () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       djs: [mockUserId],
@@ -269,12 +293,12 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockResolvedValue([mockTrack]);
+    vi.mocked(SpotifyService.prototype.getTrack).mockResolvedValue(mockTrack);
 
     const request = createRequest(mockSessionId, { trackId: 'abc123' });
     await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
 
-    expect(SpotifyService.prototype.searchTracks).toHaveBeenCalledWith('track:abc123', 1);
+    expect(SpotifyService.prototype.getTrack).toHaveBeenCalledWith('abc123');
   });
 
   it('handles Spotify API errors', async () => {
@@ -290,7 +314,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockRejectedValue(
+    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue(
       new Error('Spotify API error')
     );
 
@@ -315,7 +339,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.searchTracks).mockRejectedValue('Unexpected error');
+    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue('Unexpected error');
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });

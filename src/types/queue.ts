@@ -10,6 +10,7 @@ export interface QueueItem {
   addedBy: string | 'algorithm';  // userId or 'algorithm'
   addedAt: number;                 // Timestamp
   isStable: boolean;               // True for next 3 tracks
+  sourceUserIds?: string[];        // Participants whose taste or picks put the track here
 }
 
 export interface QueueState {

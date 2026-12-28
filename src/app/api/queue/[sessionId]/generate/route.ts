@@ -2,13 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
+import { withSessionLock } from "@/lib/session/lock";
+import { toClientQueue } from "@/lib/session/client-session";
 import { SessionService } from "@/lib/services/session.service";
 import { QueueGenerationService } from "@/lib/services/queue-generation.service";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { createErrorResponse } from "@/lib/utils/api-error-handler";
-
-// Increase timeout for queue generation (multiple Spotify API calls)
-export const maxDuration = 60;
 
 /**
  * POST /api/queue/[sessionId]/generate
@@ -30,54 +29,41 @@ export async function POST(
 
     const { sessionId } = await params;
 
-    // Get session
-    const store = getStore();
-    const sessionService = new SessionService(store, session.accessToken);
-    const targetSession = await sessionService.getSession(sessionId);
+    return await withSessionLock(sessionId, async () => {
+      // Get session
+      const store = getStore();
+      const sessionService = new SessionService(store, session.accessToken);
+      const targetSession = await sessionService.getSession(sessionId);
 
-    if (!targetSession) {
-      return NextResponse.json(
-        { error: "Session not found" },
-        { status: 404 }
-      );
-    }
+      if (!targetSession) {
+        return NextResponse.json(
+          { error: "Session not found" },
+          { status: 404 }
+        );
+      }
 
-    // Check if user is DJ
-    if (!sessionService.isDJ(targetSession, session.user.id)) {
-      return NextResponse.json(
-        { error: "Only DJs can generate the queue" },
-        { status: 403 }
-      );
-    }
+      // Check if user is DJ
+      if (!sessionService.isDJ(targetSession, session.user.id)) {
+        return NextResponse.json(
+          { error: "Only DJs can generate the queue" },
+          { status: 403 }
+        );
+      }
 
-    // Check if profile exists
-    if (!targetSession.profile) {
-      return NextResponse.json(
-        { error: "Session profile not ready. Try again in a moment." },
-        { status: 400 }
-      );
-    }
+      const previousIds = new Set(targetSession.queue.map((item) => item.track.id));
+      targetSession.queue = new QueueGenerationService().regenerateQueue(targetSession);
 
-    // Generate queue
-    const queueService = new QueueGenerationService(session.accessToken);
-    const newQueue = await queueService.generateQueue(targetSession);
+      targetSession.updatedAt = Date.now();
 
-    // Merge with existing queue (preserves first 3 as stable)
-    targetSession.queue = queueService.mergeWithStableQueue(
-      targetSession.queue,
-      newQueue
-    );
+      await store.set(sessionId, targetSession);
 
-    targetSession.updatedAt = Date.now();
+      // Broadcast queue update to all session participants
+      broadcastToSession(sessionId, "queue_updated", toClientQueue(targetSession.queue));
 
-    await store.set(sessionId, targetSession);
-
-    // Broadcast queue update to all session participants
-    broadcastToSession(sessionId, "queue_updated", targetSession.queue);
-
-    return NextResponse.json({
-      queue: targetSession.queue,
-      generated: newQueue.length,
+      return NextResponse.json({
+        queue: toClientQueue(targetSession.queue),
+        generated: targetSession.queue.filter((item) => !previousIds.has(item.track.id)).length,
+      });
     });
   } catch (error) {
     return createErrorResponse(error, "Queue Generate");

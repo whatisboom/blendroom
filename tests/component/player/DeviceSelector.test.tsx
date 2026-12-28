@@ -18,7 +18,6 @@ describe('DeviceSelector', () => {
       is_private_session: false,
       is_restricted: false,
       volume_percent: 50,
-      supports_volume: true,
     },
     {
       id: 'device-2',
@@ -28,7 +27,6 @@ describe('DeviceSelector', () => {
       is_private_session: false,
       is_restricted: false,
       volume_percent: 75,
-      supports_volume: true,
     },
     {
       id: 'device-3',
@@ -38,7 +36,6 @@ describe('DeviceSelector', () => {
       is_private_session: false,
       is_restricted: false,
       volume_percent: 100,
-      supports_volume: true,
     },
   ];
 
@@ -558,7 +555,6 @@ describe('DeviceSelector', () => {
         is_private_session: false,
         is_restricted: false,
         volume_percent: 50,
-        supports_volume: true,
       }];
 
       mockFetch

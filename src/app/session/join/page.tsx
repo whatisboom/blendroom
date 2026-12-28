@@ -1,15 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trackEvent } from "@/lib/logrocket";
 import { LOGROCKET_EVENTS } from "@/lib/logrocket-events";
+import { TasteConsent } from "@/components/session/TasteConsent";
 
 export default function JoinSessionPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [shareTaste, setShareTaste] = useState(false);
+
+  useEffect(() => {
+    const codeFromLink = new URLSearchParams(window.location.search).get("code");
+    if (codeFromLink) {
+      setCode(codeFromLink.toUpperCase());
+    }
+  }, []);
 
   const handleJoinSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +33,7 @@ export default function JoinSessionPage() {
         },
         body: JSON.stringify({
           code: code.toUpperCase(),
+          shareTaste,
         }),
       });
 
@@ -81,6 +91,8 @@ export default function JoinSessionPage() {
                 Ask the host for the session code
               </p>
             </div>
+
+            <TasteConsent checked={shareTaste} onChange={setShareTaste} />
 
             <button
               type="submit"

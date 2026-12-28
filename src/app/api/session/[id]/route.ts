@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
 import { SessionService } from "@/lib/services/session.service";
+import { toClientSession } from "@/lib/session/client-session";
 
 /**
  * GET /api/session/[id]
@@ -46,7 +47,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ session: targetSession });
+    return NextResponse.json({ session: toClientSession(targetSession) });
   } catch (error) {
     console.error("Error getting session:", error);
     return NextResponse.json(

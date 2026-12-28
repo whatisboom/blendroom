@@ -93,8 +93,8 @@ describe('Session Join/Leave API Routes', () => {
         id: 'session-123',
         code: 'ABC123',
         participants: [
-          { userId: 'host-id', name: 'Host', isHost: true, isDJ: true },
-          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false },
+          { userId: 'host-id', name: 'Host', isHost: true, isDJ: true, joinedAt: 0, sharesTaste: false },
+          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
         ],
       });
 
@@ -115,7 +115,25 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        mockUserName
+        mockUserName,
+        { shareTaste: false }
+      );
+    });
+
+    it('passes the taste-sharing consent to the service', async () => {
+      vi.mocked(getServerSession).mockResolvedValue({
+        user: { id: mockUserId, name: mockUserName },
+        accessToken: mockAccessToken,
+      } as never);
+      vi.mocked(SessionService.prototype.joinSession).mockResolvedValue(createMockSession());
+
+      await JOIN_POST(createRequest({ code: 'ABC123', shareTaste: true }));
+
+      expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
+        'ABC123',
+        mockUserId,
+        mockUserName,
+        { shareTaste: true }
       );
     });
 
@@ -135,7 +153,8 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        mockUserName
+        mockUserName,
+        { shareTaste: false }
       );
     });
 
@@ -155,7 +174,8 @@ describe('Session Join/Leave API Routes', () => {
       expect(SessionService.prototype.joinSession).toHaveBeenCalledWith(
         'ABC123',
         mockUserId,
-        'Unknown'
+        'Unknown',
+        { shareTaste: false }
       );
     });
 
@@ -201,7 +221,7 @@ describe('Session Join/Leave API Routes', () => {
         code: 'ABC123',
         hostId: 'host-id',
         participants: [
-          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false },
+          { userId: mockUserId, name: mockUserName, isHost: false, isDJ: false, joinedAt: 0, sharesTaste: false },
         ],
         djs: ['host-id'],
         settings: {

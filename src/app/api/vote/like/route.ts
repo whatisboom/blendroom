@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import { getStore } from "@/lib/session";
-import { SessionService } from "@/lib/services/session.service";
+import { withSessionLock } from "@/lib/session/lock";
+import { SessionService, pruneLikedTracks } from "@/lib/services/session.service";
+import { SpotifyService } from "@/lib/services/spotify.service";
+import { triggerBackgroundRegeneration } from "@/lib/queue-background-regen";
+import { toTrack } from "@/lib/utils/track";
+import type { Session, Track } from "@/types";
 import { broadcastToSession } from "@/lib/websocket/server";
 import { z } from "zod";
 
@@ -39,41 +44,80 @@ export async function POST(req: NextRequest) {
 
     const { sessionId, trackId } = validation.data;
 
-    // Get session
-    const store = getStore();
-    const sessionService = new SessionService(store, session.accessToken);
-    const targetSession = await sessionService.getSession(sessionId);
+    return await withSessionLock(sessionId, async () => {
+      // Get session
+      const store = getStore();
+      const sessionService = new SessionService(store, session.accessToken);
+      const targetSession = await sessionService.getSession(sessionId);
 
-    if (!targetSession) {
-      return NextResponse.json(
-        { error: "Session not found" },
-        { status: 404 }
+      if (!targetSession) {
+        return NextResponse.json(
+          { error: "Session not found" },
+          { status: 404 }
+        );
+      }
+
+      // Check if user is in session
+      if (!sessionService.isParticipant(targetSession, session.user.id)) {
+        return NextResponse.json(
+          { error: "Not a participant of this session" },
+          { status: 403 }
+        );
+      }
+
+      // Check if user already liked this track
+      const existingLike = targetSession.votes.like.find(
+        (v) => v.userId === session.user.id && v.trackId === trackId
       );
-    }
 
-    // Check if user is in session
-    if (!sessionService.isParticipant(targetSession, session.user.id)) {
-      return NextResponse.json(
-        { error: "Not a participant of this session" },
-        { status: 403 }
-      );
-    }
+      if (existingLike) {
+        // Unlike - remove the vote
+        targetSession.votes.like = targetSession.votes.like.filter(
+          (v) => !(v.userId === session.user.id && v.trackId === trackId)
+        );
+        pruneLikedTracks(targetSession);
 
-    // Check if user already liked this track
-    const existingLike = targetSession.votes.like.find(
-      (v) => v.userId === session.user.id && v.trackId === trackId
-    );
+        targetSession.updatedAt = Date.now();
+        await store.set(sessionId, targetSession);
+        triggerBackgroundRegeneration(sessionId, store);
 
-    if (existingLike) {
-      // Unlike - remove the vote
-      targetSession.votes.like = targetSession.votes.like.filter(
-        (v) => !(v.userId === session.user.id && v.trackId === trackId)
-      );
+        const likeCount = targetSession.votes.like.filter((v) => v.trackId === trackId).length;
+
+        // Broadcast vote update
+        broadcastToSession(sessionId, "vote_updated", {
+          type: "like",
+          count: likeCount,
+        });
+
+        return NextResponse.json({
+          success: true,
+          liked: false,
+          likeCount,
+        });
+      }
+
+      if (!targetSession.likedTracks.some((t) => t.id === trackId)) {
+        const likedTrack = await findTrack(targetSession, trackId, session.accessToken);
+        if (!likedTrack) {
+          return NextResponse.json({ error: "Track not found" }, { status: 404 });
+        }
+        targetSession.likedTracks.push(likedTrack);
+      }
+
+      targetSession.votes.like.push({
+        userId: session.user.id,
+        trackId,
+        timestamp: Date.now(),
+      });
 
       targetSession.updatedAt = Date.now();
       await store.set(sessionId, targetSession);
+      triggerBackgroundRegeneration(sessionId, store);
 
-      const likeCount = targetSession.votes.like.filter((v) => v.trackId === trackId).length;
+      // Count likes for this track
+      const likeCount = targetSession.votes.like.filter(
+        (v) => v.trackId === trackId
+      ).length;
 
       // Broadcast vote update
       broadcastToSession(sessionId, "vote_updated", {
@@ -83,36 +127,9 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        liked: false,
+        liked: true,
         likeCount,
       });
-    }
-
-    // Add like
-    targetSession.votes.like.push({
-      userId: session.user.id,
-      trackId,
-      timestamp: Date.now(),
-    });
-
-    targetSession.updatedAt = Date.now();
-    await store.set(sessionId, targetSession);
-
-    // Count likes for this track
-    const likeCount = targetSession.votes.like.filter(
-      (v) => v.trackId === trackId
-    ).length;
-
-    // Broadcast vote update
-    broadcastToSession(sessionId, "vote_updated", {
-      type: "like",
-      count: likeCount,
-    });
-
-    return NextResponse.json({
-      success: true,
-      liked: true,
-      likeCount,
     });
   } catch (error) {
     console.error("Error liking track:", error);
@@ -129,4 +146,12 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+async function findTrack(session: Session, trackId: string, accessToken: string): Promise<Track | null> {
+  const queued = session.queue.find((item) => item.track.id === trackId);
+  if (queued) return queued.track;
+
+  const track = await new SpotifyService(accessToken).getTrack(trackId);
+  return track ? toTrack(track) : null;
 }

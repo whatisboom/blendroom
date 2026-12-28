@@ -230,7 +230,7 @@ describe('useSocket', () => {
       });
 
       const { result, rerender } = renderHook(
-        ({ sessionId }) => useSocket({ sessionId }),
+        ({ sessionId }: { sessionId?: string }) => useSocket({ sessionId }),
         { initialProps: { sessionId: 'session-1' } }
       );
 
@@ -263,7 +263,7 @@ describe('useSocket', () => {
       mockSocket.connected = false;
 
       const { rerender } = renderHook(
-        ({ sessionId }) => useSocket({ sessionId }),
+        ({ sessionId }: { sessionId?: string }) => useSocket({ sessionId }),
         { initialProps: { sessionId: 'session-1' } }
       );
 
@@ -278,8 +278,8 @@ describe('useSocket', () => {
     it('does not attempt to join if sessionId becomes undefined', () => {
       mockSocket.connected = true;
 
-      const { rerender } = renderHook(
-        ({ sessionId }) => useSocket({ sessionId }),
+      const { rerender } = renderHook<ReturnType<typeof useSocket>, { sessionId?: string }>(
+        ({ sessionId }: { sessionId?: string }) => useSocket({ sessionId }),
         { initialProps: { sessionId: 'session-1' } }
       );
 
@@ -385,8 +385,8 @@ describe('useSocket', () => {
         }
       });
 
-      const { result, rerender } = renderHook(
-        ({ sessionId }) => useSocket({ sessionId }),
+      const { result, rerender } = renderHook<ReturnType<typeof useSocket>, { sessionId?: string }>(
+        ({ sessionId }: { sessionId?: string }) => useSocket({ sessionId }),
         { initialProps: { sessionId: undefined } }
       );
 

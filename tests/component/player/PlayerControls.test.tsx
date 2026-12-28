@@ -292,7 +292,7 @@ describe('PlayerControls', () => {
   describe('Loading States', () => {
     it('disables play/pause button while loading', async () => {
       const user = userEvent.setup({ delay: null });
-      const onPlay = vi.fn(() => new Promise(resolve => setTimeout(resolve, 100)));
+      const onPlay = vi.fn(() => new Promise<void>(resolve => setTimeout(resolve, 100)));
 
       renderWithProviders(
         <PlayerControls {...defaultProps} isPlaying={false} onPlay={onPlay} />
@@ -306,7 +306,7 @@ describe('PlayerControls', () => {
 
     it('disables skip button while loading', async () => {
       const user = userEvent.setup({ delay: null });
-      const onSkip = vi.fn(() => new Promise(resolve => setTimeout(resolve, 100)));
+      const onSkip = vi.fn(() => new Promise<void>(resolve => setTimeout(resolve, 100)));
 
       renderWithProviders(
         <PlayerControls {...defaultProps} onSkip={onSkip} />
@@ -320,7 +320,7 @@ describe('PlayerControls', () => {
 
     it('allows skip button to be clicked while play is loading', async () => {
       const user = userEvent.setup({ delay: null });
-      const onPlay = vi.fn(() => new Promise(resolve => setTimeout(resolve, 100)));
+      const onPlay = vi.fn(() => new Promise<void>(resolve => setTimeout(resolve, 100)));
       const onSkip = vi.fn().mockResolvedValue(undefined);
 
       renderWithProviders(
