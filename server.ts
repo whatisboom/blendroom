@@ -13,9 +13,14 @@ const publicHostname = process.env.APP_HOSTNAME || "dev.local";
 const port = parseInt(process.env.PORT || "3000", 10);
 const certFile = process.env.TLS_CERT_PATH || path.join(process.cwd(), "certificates", "localhost.pem");
 const keyFile = process.env.TLS_KEY_PATH || path.join(process.cwd(), "certificates", "localhost-key.pem");
-const missingEnv = ["NEXTAUTH_URL", "NEXTAUTH_SECRET", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"].filter(
-  (name) => !process.env[name]
-);
+const missingEnv = [
+  "NEXTAUTH_URL",
+  "NEXTAUTH_SECRET",
+  "SPOTIFY_CLIENT_ID",
+  "SPOTIFY_CLIENT_SECRET",
+  "PRIVACY_OPERATOR_NAME",
+  "PRIVACY_CONTACT_EMAIL",
+].filter((name) => !process.env[name]);
 if (missingEnv.length > 0) {
   console.error(`Missing required environment variables: ${missingEnv.join(", ")}`);
   process.exit(1);

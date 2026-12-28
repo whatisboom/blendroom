@@ -112,7 +112,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 
 **SessionStore Interface** (`store.interface.ts`):
 - Pluggable storage backend
-- Methods: get, set, delete, has
+- Methods: get, getByCode, set, delete, list, exists, getByUserId, unindexUser
 
 **Implementations**:
 - **MemoryStore** (`memory-store.ts`): Default, in-memory storage
@@ -199,6 +199,13 @@ Standard structure for all API routes:
   - Maintains like votes across tracks
 - ✅ Toast notifications for vote events
 
+### Privacy and Disconnect
+
+- `/privacy` (`app/privacy/page.tsx`) is public and renders per request, because the operator details come from runtime env. Any change to what blendroom collects, keeps, logs or sends to browsers (including what `toClientSession` leaves in) must update this page and its `LAST_UPDATED`.
+- `POST /api/account/disconnect` leaves every session the caller is still a participant of (found with `store.getByUserId`) through `leaveAndNotify`, the same path as `/api/session/leave`, and drops index entries for sessions they already left. The client then calls `signOut({ redirect: false })`.
+- `leaveSession` removes the user from the store's user index (`unindexUser`); a failure there is logged and does not fail the leave.
+- blendroom sends no data to third parties; there is no analytics SDK.
+
 ## Type Safety Rules
 
 - **Never use `any` types** (enforced by ESLint)
@@ -253,9 +260,9 @@ const result = await spotifyRateLimiter.execute(() =>
 **Required for development**:
 1. Add to `/etc/hosts`: `127.0.0.1 dev.local`
 2. Spotify Developer App with redirect URI: `https://dev.local:3000/api/auth/callback/spotify`
-3. `.env` file with SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, NEXTAUTH_SECRET
+3. `.env` file with SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, NEXTAUTH_SECRET, PRIVACY_OPERATOR_NAME, PRIVACY_CONTACT_EMAIL
 
-**LAN / Docker**: `server.ts` binds `HOST` (default `0.0.0.0`) and reads `APP_HOSTNAME`, `PORT`, `TLS_CERT_PATH` and `TLS_KEY_PATH`. It refuses to start without `NEXTAUTH_URL`, `NEXTAUTH_SECRET` and the Spotify credentials. Guests' phones must trust the certificate for the hostname in `NEXTAUTH_URL`.
+**LAN / Docker**: `server.ts` binds `HOST` (default `0.0.0.0`) and reads `APP_HOSTNAME`, `PORT`, `TLS_CERT_PATH` and `TLS_KEY_PATH`. It refuses to start without `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, the Spotify credentials, `PRIVACY_OPERATOR_NAME` and `PRIVACY_CONTACT_EMAIL`. Guests' phones must trust the certificate for the hostname in `NEXTAUTH_URL`.
 
 **HTTPS requirement**: Spotify enforces HTTPS with custom domain (2025+ security policy)
 
