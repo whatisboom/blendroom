@@ -62,8 +62,8 @@ export default function PrivacyPage() {
             On {operator}&apos;s server, attached to the session you are in: your Spotify user ID and
             display name, whether you share your taste, your top tracks and artists if you shared
             them, the tracks you suggest, add and like, and your skip votes. If you are the DJ who
-            connected the session&apos;s device, your Spotify access tokens are kept there too, so
-            the session can control playback.
+            connected the session&apos;s device, the device&apos;s name, type and ID and your
+            Spotify tokens are kept there too, so the session can control playback.
           </li>
           <li>
             In {operator}&apos;s server logs: your Spotify user ID can appear there. How long logs are
@@ -76,8 +76,9 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-white">Who sees it</h2>
         <p>
           Other people in your session see your display name and Spotify user ID, whether you share
-          your taste, the tracks you suggest, add and like, and your skip votes. Tracks from your top
-          tracks can appear in the shared queue without your name on them, but your list of top
+          your taste, the tracks you suggest, add and like, and your skip votes. If you are the DJ
+          who connected the device, they also see its name and what it is playing. Tracks from your
+          top tracks can appear in the shared queue without your name on them, but your list of top
           tracks and artists and your tokens are never shown. Apart from the requests it makes to
           Spotify, blendroom sends none of this anywhere: there is no analytics and no advertising.
         </p>
