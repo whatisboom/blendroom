@@ -11,6 +11,8 @@ import { POST as TrackChangePOST } from '@/app/api/playback/track-change/route';
 import { POST as InitPOST } from '@/app/api/playback/init/route';
 import { getStore } from '@/lib/session';
 import { SpotifyService } from '@/lib/services/spotify.service';
+import { refreshSpotifyToken } from '@/lib/spotify/token';
+import { withSessionLock } from '@/lib/session/lock';
 import { createMockParticipant, createMockSession } from '../../../factories/session.factory';
 import { createMockQueue } from '../../../factories/queue.factory';
 import { createMockSpotifyDevice, createMockSpotifyTrack } from '../../../factories/spotify.factory';
@@ -24,6 +26,7 @@ vi.mock('@/lib/session', async (importOriginal) => {
   return { ...actual, getStore: () => store };
 });
 vi.mock('@/lib/services/spotify.service');
+vi.mock('@/lib/spotify/token', () => ({ refreshSpotifyToken: vi.fn() }));
 vi.mock('@/lib/websocket/server', () => ({ broadcastToSession: vi.fn() }));
 vi.mock('@/lib/queue-auto-repopulate', () => ({ checkAndRepopulateQueue: vi.fn() }));
 vi.mock('@/lib/playback/monitor', () => ({ ensurePlaybackMonitor: vi.fn(), stopPlaybackMonitor: vi.fn() }));
@@ -216,6 +219,33 @@ describe('POST /api/playback/pause', () => {
     expect(response.status).toBe(200);
     expect(SpotifyService.prototype.pause).toHaveBeenCalledWith('tv');
     expect(tokensUsed()[0]).toBe('owner-token');
+  });
+
+  it('holds the session lock while it refreshes an expiring owner token', async () => {
+    const session = await saveSession({
+      playbackOwner: { userId: HOST, accessToken: 'old', refreshToken: 'rt', expiresAt: Date.now() + 1_000 },
+    });
+    signIn(HOST);
+    let finishRefresh: (tokens: Awaited<ReturnType<typeof refreshSpotifyToken>>) => void = () => {};
+    vi.mocked(refreshSpotifyToken).mockReturnValue(new Promise((resolve) => (finishRefresh = resolve)));
+
+    const pause = PausePOST(post('/api/playback/pause', { sessionId: session.id }));
+    await vi.waitFor(() => expect(refreshSpotifyToken).toHaveBeenCalled());
+    const order: string[] = [];
+    const leave = withSessionLock(session.id, async () => {
+      order.push('leave');
+      const current = await getStore().get(session.id);
+      current!.participants = current!.participants.filter((p) => p.userId !== GUEST);
+      await getStore().set(session.id, current!);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    order.push('refresh');
+    finishRefresh({ accessToken: 'new', refreshToken: 'rt2', expiresAt: Date.now() + 3_600_000 });
+
+    expect((await pause).status).toBe(200);
+    await leave;
+    expect(order).toEqual(['refresh', 'leave']);
+    expect((await getStore().get(session.id))?.participants.map((p) => p.userId)).toEqual([HOST]);
   });
 });
 

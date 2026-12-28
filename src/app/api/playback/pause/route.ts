@@ -5,6 +5,7 @@ import { getStore } from "@/lib/session";
 import { SpotifyService } from "@/lib/services/spotify.service";
 import { authorizePlayback, playbackErrorResponse } from "@/lib/playback/request";
 import { broadcastPlayback } from "@/lib/utils/playback";
+import { withSessionLock } from "@/lib/session/lock";
 import { z } from "zod";
 
 const pauseSchema = z.object({
@@ -33,13 +34,16 @@ export async function POST(req: NextRequest) {
 
     const { sessionId } = validation.data;
     const store = getStore();
-    const access = await authorizePlayback(store, sessionId, session.user.id, "dj");
-    if (!access.ok) return access.response;
+    const userId = session.user.id;
 
-    await new SpotifyService(access.accessToken).pause(access.session.activeDeviceId);
-    await broadcastPlayback(sessionId, store);
+    return await withSessionLock(sessionId, async () => {
+      const access = await authorizePlayback(store, sessionId, userId, "dj");
+      if (!access.ok) return access.response;
 
-    return NextResponse.json({ success: true });
+      await new SpotifyService(access.accessToken).pause(access.session.activeDeviceId);
+      await broadcastPlayback(sessionId, store);
+      return NextResponse.json({ success: true });
+    });
   } catch (error) {
     return playbackErrorResponse(error, "Playback Pause");
   }
