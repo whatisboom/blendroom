@@ -127,7 +127,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 - Spotify OAuth via NextAuth.js with JWT strategy
 - Scopes: user-top-read, user-read-playback-state, user-modify-playback-state, user-read-currently-playing (no email, no streaming)
 - Automatic token refresh when access token expires (`lib/spotify/token.ts`)
-- Protected routes enforced via `middleware.ts` (all routes except `/`, `/login`, `/api/auth/*`)
+- Protected routes enforced via `middleware.ts` (all routes except `/`, `/login`, `/privacy`, `/api/auth/*`; the matcher anchors each, so `/privacy-settings` is protected)
 
 ### Session Data Structure (`types/session.ts`)
 
@@ -135,7 +135,7 @@ Read the type for the full shape. Fields with rules attached:
 - `profile`: participants' taste data; never sent to browsers (`toClientSession` strips it)
 - `playbackOwner`: Spotify tokens of the DJ who connected the device; never sent to browsers
 - `nowPlaying`: the track the session last started, used to make track-change reports idempotent
-- `suggestedTracks`, `likedTracks`: feed the candidate pool
+- `suggestedTracks`, `likedTracks`: feed the candidate pool; `suggestedTracks` (who suggested what) is never sent to browsers
 - `playedTracks`: prevents repeats for the session's lifetime
 
 `GET /api/session/[id]` returns `ClientSession`; any new server-only field must be stripped in `lib/session/client-session.ts`.
@@ -157,7 +157,7 @@ Standard structure for all API routes:
 **Flow**:
 1. A DJ selects a device; their tokens are stored on the session
 2. Play, skip and vote skip give the device the target track plus only the stable tracks after it (`playQueueFrom` in `lib/utils/playback.ts`), which regeneration never changes; `session.deviceUpcoming` records what the device holds, and once it has played everything it gets the next track through Spotify's queue
-3. A server-side monitor (`lib/playback/monitor.ts`) reads the device every few seconds and calls `syncWithDevice`, so the queue advances while every phone is asleep. It skips a tick while the previous one is still running. `/api/playback/track-change` only asks for an early sync; it never trusts the track id a client sends
+3. A server-side monitor (`lib/playback/monitor.ts`) reads the device every few seconds and calls `syncWithDevice`, so the queue advances while every phone is asleep. It skips a tick while the previous one is still running, and when Spotify refuses the owner's refresh token or answers 401 it clears the playback owner and stops. `/api/playback/track-change` only asks for an early sync; it never trusts the track id a client sends
 4. `syncWithDevice` advances when the device reaches `queue[0]`, ignores other devices on the owner's account, and puts the session queue back on the device when it plays anything else
 5. Every client polls `/api/playback/state?sessionId=`; reads are cached per session (`lib/playback/state.ts`) and other devices' playback is hidden
 6. Play after pause resumes the paused track; play while already playing does nothing

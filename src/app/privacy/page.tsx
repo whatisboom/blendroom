@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Privacy - blendroom" };
 
-const LAST_UPDATED = "December 27, 2026";
+const LAST_UPDATED = "December 28, 2026";
 
 export default function PrivacyPage() {
   const operator = process.env.PRIVACY_OPERATOR_NAME ?? "";
@@ -88,11 +88,11 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-white">Who sees it</h2>
         <p>
           Other people in your session see your display name and Spotify user ID, when you joined,
-          whether you are host or DJ, whether you share your taste, the tracks you suggest, add and
-          like, and your skip votes. If you are the DJ who connected the device, they also see its
-          name, type and ID and what it is playing. Tracks from your top tracks can appear in the
-          shared queue without your name on them, but your list of top tracks and artists and your
-          tokens are never shown. Apart from the requests it makes to Spotify, blendroom sends none
+          whether you are host or DJ, whether you share your taste, the tracks you add and like, and
+          your skip votes. If you are the DJ who connected the device, they also see its name, type
+          and ID and what it is playing. Tracks from your top tracks and tracks you suggest can
+          appear in the shared queue without your name on them, but your list of top tracks and
+          artists, which tracks you suggested, and your tokens are never shown. Apart from the requests it makes to Spotify, blendroom sends none
           of this anywhere: there is no analytics and no advertising.
         </p>
       </section>

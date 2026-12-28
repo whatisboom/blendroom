@@ -301,7 +301,7 @@ describe('POST /api/queue/[sessionId]/add', () => {
     expect(SpotifyService.prototype.getTrack).toHaveBeenCalledWith('abc123');
   });
 
-  it('handles Spotify API errors', async () => {
+  it('passes on the status Spotify answered with', async () => {
     const mockSession = createMockSession({
       id: mockSessionId,
       djs: [mockUserId],
@@ -314,16 +314,17 @@ describe('POST /api/queue/[sessionId]/add', () => {
 
     vi.mocked(SessionService.prototype.getSession).mockResolvedValue(mockSession);
     vi.mocked(SessionService.prototype.isDJ).mockReturnValue(true);
-    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue(
-      new Error('Spotify API error')
-    );
+    vi.mocked(SpotifyService.prototype.getTrack).mockRejectedValue({
+      statusCode: 429,
+      body: { error: { status: 429, message: 'API rate limit exceeded' } },
+    });
 
     const request = createRequest(mockSessionId, { trackId: 'track-123' });
     const response = await POST(request, { params: Promise.resolve({ sessionId: mockSessionId }) });
     const data = await response.json();
 
-    expect(response.status).toBe(400);
-    expect(data.error).toBe('Spotify API error');
+    expect(response.status).toBe(429);
+    expect(data.error).toBe('API rate limit exceeded');
   });
 
   it('handles unexpected errors', async () => {

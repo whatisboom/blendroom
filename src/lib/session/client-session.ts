@@ -10,9 +10,10 @@ export function toClientQueue(queue: QueueItem[]): QueueItem[] {
 }
 
 export function toClientSession(session: Session): ClientSession {
-  const clientSession: Session = { ...session, queue: toClientQueue(session.queue) };
+  const clientSession: ClientSession & Partial<Session> = { ...session, queue: toClientQueue(session.queue) };
   delete clientSession.profile;
   delete clientSession.playbackOwner;
   delete clientSession.deviceUpcoming;
+  delete clientSession.suggestedTracks;
   return clientSession;
 }

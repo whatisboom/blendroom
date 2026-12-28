@@ -18,7 +18,7 @@ const SPOTIFY_SCOPES = [
   "user-read-currently-playing",
 ].join(" ");
 
-// server.ts refuses to start without these; `next build` imports this module with no secrets present
+// `next build` imports this module with no secrets present, so a missing value cannot throw here
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID ?? "";
 const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET ?? "";
 
