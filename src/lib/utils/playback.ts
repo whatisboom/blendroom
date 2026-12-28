@@ -35,8 +35,15 @@ export async function broadcastPlayback(sessionId: string, store: SessionStore):
   }
 }
 
+/** A device sync is not user activity, so its writes keep the session's expiry */
+type WriteKind = "activity" | "sync";
+
+function save(store: SessionStore, session: Session, kind: WriteKind): Promise<void> {
+  return kind === "activity" ? store.set(session.id, session) : store.setKeepingExpiry(session.id, session);
+}
+
 /** Once the device has played everything it was given, it gets the next queue track through Spotify's own queue; after a failure the next sync retries */
-async function topUpDevice(session: Session, store: SessionStore, accessToken: string): Promise<void> {
+async function topUpDevice(session: Session, store: SessionStore, accessToken: string, kind: WriteKind): Promise<void> {
   if ((session.deviceUpcoming ?? []).length > 0 || session.queue.length === 0) return;
   const next = session.queue[0].track.id;
   try {
@@ -46,7 +53,7 @@ async function topUpDevice(session: Session, store: SessionStore, accessToken: s
     return;
   }
   session.deviceUpcoming = [next];
-  await store.set(session.id, session);
+  await save(store, session, kind);
 }
 
 async function finishTrackStart(
@@ -54,28 +61,26 @@ async function finishTrackStart(
   store: SessionStore,
   accessToken: string,
   startedTrackId: string,
-  now: number
+  now: number,
+  kind: WriteKind
 ): Promise<void> {
   session.nowPlaying = { trackId: startedTrackId, startedAt: now };
   session.votes.skip = [];
   session.queue = normalizeQueue(session.queue);
   session.updatedAt = now;
-  await checkAndRepopulateQueue(session, store);
-  await store.set(session.id, session);
-  await topUpDevice(session, store, accessToken);
+  checkAndRepopulateQueue(session);
+  await save(store, session, kind);
+  await topUpDevice(session, store, accessToken, kind);
   await broadcastPlayback(session.id, store);
 }
 
-/**
- * Gives the device the chosen track plus only the stable tracks after it, which regeneration
- * never changes, so the device cannot drift from the session queue
- */
-export async function playQueueFrom(
+async function playFrom(
   session: Session,
   store: SessionStore,
   accessToken: string,
-  position = 0,
-  now: number = Date.now()
+  position: number,
+  now: number,
+  kind: WriteKind
 ): Promise<void> {
   if (position < 0 || position >= session.queue.length) {
     throw new Error("Invalid queue position");
@@ -90,7 +95,21 @@ export async function playQueueFrom(
   const started = session.queue.splice(0, position + 1);
   session.playedTracks.push(...started.map((item) => item.track.id));
   session.deviceUpcoming = following;
-  await finishTrackStart(session, store, accessToken, target, now);
+  await finishTrackStart(session, store, accessToken, target, now, kind);
+}
+
+/**
+ * Gives the device the chosen track plus only the stable tracks after it, which regeneration
+ * never changes, so the device cannot drift from the session queue
+ */
+export async function playQueueFrom(
+  session: Session,
+  store: SessionStore,
+  accessToken: string,
+  position = 0,
+  now: number = Date.now()
+): Promise<void> {
+  await playFrom(session, store, accessToken, position, now, "activity");
 }
 
 async function advanceTo(
@@ -98,13 +117,14 @@ async function advanceTo(
   store: SessionStore,
   accessToken: string,
   trackId: string,
-  now: number
+  now: number,
+  kind: WriteKind
 ): Promise<void> {
   session.queue.shift();
   session.playedTracks.push(trackId);
   const upcoming = session.deviceUpcoming ?? [];
   session.deviceUpcoming = upcoming[0] === trackId ? upcoming.slice(1) : [];
-  await finishTrackStart(session, store, accessToken, trackId, now);
+  await finishTrackStart(session, store, accessToken, trackId, now, kind);
 }
 
 export async function skipCurrentTrack(
@@ -116,12 +136,12 @@ export async function skipCurrentTrack(
   const next = session.queue[0];
   if (next && (session.deviceUpcoming ?? [])[0] === next.track.id) {
     await new SpotifyService(accessToken).skipToNext(session.activeDeviceId);
-    await advanceTo(session, store, accessToken, next.track.id, now);
+    await advanceTo(session, store, accessToken, next.track.id, now, "activity");
     return;
   }
 
   if (next) {
-    await playQueueFrom(session, store, accessToken, 0, now);
+    await playFrom(session, store, accessToken, 0, now, "activity");
     return;
   }
 
@@ -149,18 +169,18 @@ export async function syncWithDevice(
 
   const trackId = state.item.id;
   if (trackId === session.nowPlaying.trackId) {
-    await topUpDevice(session, store, accessToken);
+    await topUpDevice(session, store, accessToken, "sync");
     return "ignored";
   }
 
   if (session.queue[0]?.track.id === trackId) {
-    await advanceTo(session, store, accessToken, trackId, now);
+    await advanceTo(session, store, accessToken, trackId, now, "sync");
     return "advanced";
   }
 
   if (now - session.nowPlaying.startedAt < RESYNC_GRACE_MS) return "ignored";
   if (!state.is_playing || session.queue.length === 0) return "ignored";
 
-  await playQueueFrom(session, store, accessToken, 0, now);
+  await playFrom(session, store, accessToken, 0, now, "sync");
   return "resynced";
 }

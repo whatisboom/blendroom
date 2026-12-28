@@ -17,6 +17,7 @@ vi.mock('@/lib/websocket/server', () => ({ broadcastToSession: vi.fn() }));
 vi.mock('@/lib/queue-auto-repopulate', () => ({ checkAndRepopulateQueue: vi.fn() }));
 
 const NOW = Date.now();
+const longLivedOwner = { userId: 'host', accessToken: 'owner-token', refreshToken: 'rt', expiresAt: NOW + 2 * SESSION_TTL_SECONDS * 1000 };
 
 function playingSession(overrides?: Partial<Session>): Session {
   return createMockSession({
@@ -80,6 +81,7 @@ describe('syncWithDevice', () => {
   it('advances the queue when the device reaches the next queued track', async () => {
     const store = new InMemoryStore();
     const session = playingSession();
+    await store.set(session.id, session);
     deviceReports('b');
 
     expect(await syncWithDevice(session, store, 'owner-token', NOW)).toBe('advanced');
@@ -93,6 +95,7 @@ describe('syncWithDevice', () => {
   it('hands the device the next track through Spotify\u2019s queue once it has played everything it was given', async () => {
     const store = new InMemoryStore();
     const session = playingSession({ deviceUpcoming: ['b'] });
+    await store.set(session.id, session);
     deviceReports('b');
 
     await syncWithDevice(session, store, 'owner-token', NOW);
@@ -120,6 +123,7 @@ describe('syncWithDevice', () => {
   it('queues the next track on a later sync after an earlier attempt failed', async () => {
     const store = new InMemoryStore();
     const session = playingSession({ nowPlaying: { trackId: 'b', startedAt: NOW - 60_000 }, queue: createMockQueue(['c', 'd']), deviceUpcoming: [] });
+    await store.set(session.id, session);
     deviceReports('b');
 
     expect(await syncWithDevice(session, store, 'owner-token', NOW)).toBe('ignored');
@@ -167,6 +171,34 @@ describe('syncWithDevice', () => {
 
     expect(await syncWithDevice(session, store, 'owner-token', NOW)).toBe('ignored');
     expect(SpotifyService.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it('does not extend the session expiry when the device moves to the next track', async () => {
+    let now = NOW;
+    const store = new InMemoryStore(() => now);
+    const session = playingSession({ playbackOwner: longLivedOwner });
+    await store.set(session.id, session);
+    deviceReports('b');
+
+    now = NOW + SESSION_TTL_SECONDS * 1000 - 1;
+    expect(await syncWithDevice(structuredClone(session), store, 'owner-token', now)).toBe('advanced');
+
+    now = NOW + SESSION_TTL_SECONDS * 1000;
+    expect(await store.get(session.id)).toBeNull();
+  });
+
+  it('does not extend the session expiry when it puts the session queue back on the device', async () => {
+    let now = NOW;
+    const store = new InMemoryStore(() => now);
+    const session = playingSession({ playbackOwner: longLivedOwner });
+    await store.set(session.id, session);
+    deviceReports('stale');
+
+    now = NOW + SESSION_TTL_SECONDS * 1000 - 1;
+    expect(await syncWithDevice(structuredClone(session), store, 'owner-token', now)).toBe('resynced');
+
+    now = NOW + SESSION_TTL_SECONDS * 1000;
+    expect(await store.get(session.id)).toBeNull();
   });
 
   it('advances once when several syncs run at the same time', async () => {
