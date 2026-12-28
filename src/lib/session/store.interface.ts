@@ -21,6 +21,12 @@ export interface SessionStore {
   set(sessionId: string, session: Session): Promise<void>;
 
   /**
+   * Overwrites the session without extending its expiry, for writes that are not user activity;
+   * does nothing once the session has expired, and leaves the code and user indexes untouched
+   */
+  setKeepingExpiry(sessionId: string, session: Session): Promise<void>;
+
+  /**
    * Delete a session
    */
   delete(sessionId: string): Promise<void>;

@@ -15,6 +15,10 @@ export class MockSessionStore implements SessionStore {
     this.sessions.set(sessionId, session);
   }
 
+  async setKeepingExpiry(sessionId: string, session: Session): Promise<void> {
+    if (this.sessions.has(sessionId)) this.sessions.set(sessionId, session);
+  }
+
   async delete(sessionId: string): Promise<void> {
     this.sessions.delete(sessionId);
   }

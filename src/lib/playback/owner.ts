@@ -23,7 +23,7 @@ export async function getPlaybackAccessToken(
     latest.playbackOwner.refreshToken === owner.refreshToken;
   if (latest && stillOwner) {
     latest.playbackOwner = session.playbackOwner;
-    await store.set(session.id, latest);
+    await store.setKeepingExpiry(session.id, latest);
   }
 
   return refreshed.accessToken;

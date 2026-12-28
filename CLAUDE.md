@@ -112,7 +112,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 
 **SessionStore Interface** (`store.interface.ts`):
 - Pluggable storage backend
-- Methods: get, getByCode, set, delete, list, exists, getByUserId, unindexUser
+- Methods: get, getByCode, set, setKeepingExpiry, delete, list, exists, getByUserId, unindexUser
 
 **Implementations**:
 - **MemoryStore** (`memory-store.ts`): Default, in-memory storage
@@ -120,7 +120,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 
 **Configuration**: Set `SESSION_STORE=redis` in `.env` to use Redis
 
-**Expiry**: both stores expire a session `SESSION_TTL_SECONDS` after its last write. Taste data and playback credentials live only on the session, so they go with it.
+**Expiry**: both stores expire a session `SESSION_TTL_SECONDS` after its last `set`. Writes that are not user activity, like saving a refreshed playback token, use `setKeepingExpiry` so they never keep a session alive. Taste data and playback credentials live only on the session, so they go with it.
 
 ### Authentication Flow (`auth.ts`)
 

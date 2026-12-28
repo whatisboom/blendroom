@@ -31,6 +31,11 @@ export class InMemoryStore implements SessionStore {
     this.expiresAt.set(sessionId, this.now() + SESSION_TTL_SECONDS * 1000);
   }
 
+  async setKeepingExpiry(sessionId: string, session: Session): Promise<void> {
+    if (this.live(sessionId) === null) return;
+    this.sessions.set(sessionId, session);
+  }
+
   async delete(sessionId: string): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (session) {
