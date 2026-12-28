@@ -213,7 +213,11 @@ export class SessionService {
       await this.store.set(sessionId, session);
     }
 
-    await this.store.unindexUser(sessionId, userId);
+    try {
+      await this.store.unindexUser(sessionId, userId);
+    } catch (error) {
+      console.error("[Session] Failed to unindex user:", error);
+    }
   }
 
   /**

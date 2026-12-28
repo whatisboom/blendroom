@@ -128,6 +128,20 @@ describe('SessionService - Participants', () => {
       expect(unindexUser).toHaveBeenCalledWith(session.id, 'host-123');
     });
 
+    it('still removes the participant when the index cleanup fails', async () => {
+      const service = getService();
+      const store = getStore();
+      const session = await service.createSession('host-123', 'Host Name');
+      await service.joinSession(session.code, 'user-456', 'User Name');
+      vi.spyOn(store, 'unindexUser').mockRejectedValue(new Error('redis down'));
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+      await expect(service.leaveSession(session.id, 'user-456')).resolves.toBeUndefined();
+
+      const updatedSession = await store.get(session.id);
+      expect(updatedSession?.participants.map((p) => p.userId)).toEqual(['host-123']);
+    });
+
     it('transfers host when host leaves', async () => {
       const service = getService();
       const store = getStore();
