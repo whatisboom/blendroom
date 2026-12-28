@@ -106,7 +106,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 - Debounced to batch changes, locked against concurrent runs
 
 **Auto-repopulate** (`lib/queue-auto-repopulate.ts`):
-- Refills the queue when it drops below `MIN_QUEUE_SIZE`
+- Refills the queue in place when it drops below `MIN_QUEUE_SIZE`; the caller saves the session
 
 ### Session Storage Abstraction (`lib/session/`)
 
@@ -120,7 +120,7 @@ Each candidate carries `sourceUserIds`, the people whose taste or picks put it t
 
 **Configuration**: Set `SESSION_STORE=redis` in `.env` to use Redis
 
-**Expiry**: both stores expire a session `SESSION_TTL_SECONDS` after its last `set`. Writes that are not user activity, like saving a refreshed playback token, use `setKeepingExpiry` so they never keep a session alive. Taste data and playback credentials live only on the session, so they go with it.
+**Expiry**: both stores expire a session `SESSION_TTL_SECONDS` after its last `set`. Writes that are not user activity, like saving a refreshed playback token or a device sync (`syncWithDevice`, run by the monitor and `track-change`), use `setKeepingExpiry` so they never keep a session alive. Taste data and playback credentials live only on the session, so they go with it.
 
 ### Authentication Flow (`auth.ts`)
 
