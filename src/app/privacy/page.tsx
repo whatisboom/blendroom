@@ -39,7 +39,10 @@ export default function PrivacyPage() {
             Your top tracks and artists. They are read only if you choose to share your taste when
             you create or join a session.
           </li>
-          <li>Your playback state and current track, to show what is playing in the session.</li>
+          <li>
+            Your playback state, current track and devices. They are read only if you are the DJ who
+            connects the session&apos;s device, to show what it is playing.
+          </li>
           <li>
             Control of playback, used only on the device the session&apos;s DJ connects, with that
             DJ&apos;s account.
@@ -60,10 +63,11 @@ export default function PrivacyPage() {
           </li>
           <li>
             On {operator}&apos;s server, attached to the session you are in: your Spotify user ID and
-            display name, whether you share your taste, your top tracks and artists if you shared
-            them, the tracks you suggest, add and like, and your skip votes. If you are the DJ who
-            connected the session&apos;s device, the device&apos;s name, type and ID and your
-            Spotify tokens are kept there too, so the session can control playback.
+            display name, when you joined, whether you are host or DJ, whether you share your taste,
+            your top tracks and artists if you shared them, the tracks you suggest, add and like, and
+            your skip votes. If you are the DJ who connected the session&apos;s device, the
+            device&apos;s name, type and ID and your Spotify tokens are kept there too, so the session
+            can control playback.
           </li>
           <li>
             In {operator}&apos;s server logs: your Spotify user ID can appear there. How long logs are
@@ -75,12 +79,13 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold text-white">Who sees it</h2>
         <p>
-          Other people in your session see your display name and Spotify user ID, whether you share
-          your taste, the tracks you suggest, add and like, and your skip votes. If you are the DJ
-          who connected the device, they also see its name and what it is playing. Tracks from your
-          top tracks can appear in the shared queue without your name on them, but your list of top
-          tracks and artists and your tokens are never shown. Apart from the requests it makes to
-          Spotify, blendroom sends none of this anywhere: there is no analytics and no advertising.
+          Other people in your session see your display name and Spotify user ID, when you joined,
+          whether you are host or DJ, whether you share your taste, the tracks you suggest, add and
+          like, and your skip votes. If you are the DJ who connected the device, they also see its
+          name, type and ID and what it is playing. Tracks from your top tracks can appear in the
+          shared queue without your name on them, but your list of top tracks and artists and your
+          tokens are never shown. Apart from the requests it makes to Spotify, blendroom sends none
+          of this anywhere: there is no analytics and no advertising.
         </p>
       </section>
 
