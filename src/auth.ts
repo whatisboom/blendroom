@@ -78,7 +78,13 @@ export const authOptions: NextAuthOptions = {
   },
   logger: {
     error(code, metadata) {
-      console.error(`[NextAuth] ${safeLogCode(code)}`, errorDetails(metadata instanceof Error ? metadata : metadata?.error));
+      // Posts to /api/auth/_log arrive as plain strings; only a real Error came from the server
+      const error = metadata instanceof Error ? metadata : metadata?.error;
+      if (error instanceof Error) {
+        console.error(`[NextAuth] ${safeLogCode(code)}`, errorDetails(error));
+      } else {
+        console.error(`[NextAuth] ${safeLogCode(code)}`);
+      }
     },
     warn(code) {
       console.warn(`[NextAuth] ${safeLogCode(code)}`);
